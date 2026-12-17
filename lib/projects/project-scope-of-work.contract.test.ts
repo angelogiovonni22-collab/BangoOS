@@ -173,3 +173,24 @@ test("unlinked projects show the empty state without waiting for a request that 
   assert.ok(loadingBranch >= 0 && errorBranch > loadingBranch && emptyBranch > errorBranch,
     "linked-estimate request errors must not be disguised as missing estimates");
 });
+
+test("Spanish project resources cover workspace panel headings and empty plan rooms", () => {
+  const overview = readFileSync("components/projects/workspace/project-overview-command-center.tsx", "utf8");
+  const finance = readFileSync("components/projects/workspace/project-financial-reporting.tsx", "utf8");
+  const panels = [...overview.matchAll(/<Panel\s+title="([^"]+)"/g)];
+  const cards = [...finance.matchAll(/<CardTitle\b[^>]*>([^<{]+)<\/CardTitle>/g)];
+  assert.ok(panels.length && cards.length, "Check workspace markup before changing this test");
+  const english: Record<string, string> = JSON.parse(en);
+  const spanish: Record<string, string> = JSON.parse(es);
+  const labels = [
+    ...[...panels, ...cards].map((match) => match[1]),
+    "Blueprint Plan Room",
+    "No documents in this view",
+    "Plan preview unavailable",
+  ];
+  for (const label of labels) {
+    assert.ok(Object.keys(english).some((key) =>
+      english[key] === label && spanish[key]?.trim() && spanish[key] !== label
+    ), `Missing Spanish workspace label: ${label}`);
+  }
+});
