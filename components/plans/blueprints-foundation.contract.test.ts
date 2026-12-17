@@ -176,4 +176,9 @@ assert(symbolLibrary.includes("draggable") && symbolLibrary.includes("BLUEPRINT_
 assert(symbolLibrary.includes("select then tap a location"), "Symbol placement must provide a touch and keyboard alternative");
 assert(markupSurface.includes('data-orion-region="blueprint-symbol-library"') || symbolLibrary.includes('data-orion-region="blueprint-symbol-library"'), "Symbol libraries must expose semantic Orion context");
 
+const tokenMigration = fs.readFileSync(path.join(root, "supabase/migrations/20261217015600_qualify_blueprint_token_digest.sql"), "utf8");
+assert(tokenMigration.includes("extensions.digest(package_token, 'sha256'::text)"), "Token hashing must resolve pgcrypto without relying on the caller search path");
+assert(tokenMigration.includes("token_revoked") && tokenMigration.includes("token_expired"), "Revoked and expired plan links must stay blocked");
+assert(tokenMigration.includes("has_function_privilege('anon'") && tokenMigration.includes("result.snapshot IS NULL"), "Invalid links must return no snapshot while anonymous token validation stays available");
+
 console.log("BOS Blueprints Phase 1 navigation foundation contract passed");
