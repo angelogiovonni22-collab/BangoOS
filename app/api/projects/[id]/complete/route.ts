@@ -69,7 +69,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       ok: true,
       project: result.data,
       completionInvoice,
-      message: "Project completed. Closeout was initialized and the final invoice was prepared as a draft ready for review.",
+      message: completionInvoice.invoiceId
+        ? "Project completed. The final invoice draft is ready for review."
+        : "Project completed. No new invoice was prepared. Review existing billing and contract pricing.",
     });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to complete project." }, { status: 400 });
