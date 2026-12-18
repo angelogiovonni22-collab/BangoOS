@@ -1,3 +1,4 @@
+import { SystemRecovery } from "./system-recovery";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { PlatformTenantConsole } from "@/components/platform-admin/platform-tenant-console";
@@ -168,6 +169,7 @@ export default async function PlatformAdminPage() {
           </table>
         </div>
       </section>
+      <SystemRecovery />
       <PlatformTenantConsole initialTenants={tenants} />
     </div>
   );
