@@ -1,0 +1,21 @@
+name: Blueprint estimate transfer
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blueprint-estimate-transfer.yml'
+      - 'scripts/estimates/blueprint-transfer.sql'
+      - 'lib/estimates/service.ts'
+      - 'supabase/migrations/*blueprint*sql'
+      - 'supabase/migrations/*estimate*sql'
+permissions:
+  contents: read
+jobs:
+  synthetic-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check takeoff and estimate edits on a temporary PostgreSQL cluster
+        run: pg_virtualenv psql -X -v ON_ERROR_STOP=1 -f scripts/estimates/blueprint-transfer.sql

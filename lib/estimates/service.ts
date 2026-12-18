@@ -316,18 +316,30 @@ export async function saveEstimate(params: {
   const orion = createSupabaseOrionEventPublisher(params.supabase);
 
   if (estimateId) {
-    const { error: updateError } = await params.supabase
-      .from("estimates")
-      .update({
-        ...estimatePayload,
-        company_id: undefined,
-      })
-      .eq("company_id", params.companyId)
-      .eq("id", estimateId);
-
-    if (updateError) {
-      return { error: updateError.message, estimateId: null };
-    }
+    const lines = mapLineItemsForInsert({
+      companyId: params.companyId,
+      estimateId,
+      lineItems: params.lineItems,
+    });
+    const drafts = params.lineItems.filter((item) => item.description.trim().length > 0);
+    const rpcClient = params.supabase as unknown as {
+      rpc(name: "save_estimate_revision_lines", args: {
+        p_company_id: string;
+        p_estimate_id: string;
+        p_header: typeof estimatePayload;
+        p_lines: EstimateLineItemInsert[];
+      }): PromiseLike<{ error: { message: string } | null }>;
+    };
+    const { error: updateError } = await rpcClient.rpc("save_estimate_revision_lines", {
+      p_company_id: params.companyId,
+      p_estimate_id: estimateId,
+      p_header: estimatePayload,
+      p_lines: lines.map((line, index) => {
+        const id = drafts[index]?.id;
+        return id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? { ...line, id } : line;
+      }),
+    });
+    if (updateError) return { error: updateError.message, estimateId: null };
   } else {
     const { data: insertedEstimate, error: insertError } = await params.supabase
       .from("estimates")
@@ -346,38 +358,30 @@ export async function saveEstimate(params: {
     return { error: "Unable to resolve estimate record.", estimateId: null };
   }
 
-  const { error: deleteItemsError } = await params.supabase
-    .from("estimate_line_items")
-    .delete()
-    .eq("company_id", params.companyId)
-    .eq("estimate_id", estimateId);
+  if (isCreate) {
+    const nextLineItems = mapLineItemsForInsert({
+      companyId: params.companyId,
+      estimateId,
+      lineItems: params.lineItems,
+    });
 
-  if (deleteItemsError) {
-    return { error: deleteItemsError.message, estimateId: null };
-  }
+    if (nextLineItems.length > 0) {
+      const { error: lineItemsError } = await params.supabase
+        .from("estimate_line_items")
+        .insert(nextLineItems);
 
-  const nextLineItems = mapLineItemsForInsert({
-    companyId: params.companyId,
-    estimateId,
-    lineItems: params.lineItems,
-  });
-
-  if (nextLineItems.length > 0) {
-    const { error: lineItemsError } = await params.supabase
-      .from("estimate_line_items")
-      .insert(nextLineItems);
-
-    if (lineItemsError) {
-      return { error: lineItemsError.message, estimateId: null };
+      if (lineItemsError) {
+        return { error: lineItemsError.message, estimateId: null };
+      }
     }
-  }
 
-  const { error: recalcError } = await params.supabase.rpc("recalc_estimate_totals", {
-    p_estimate_id: estimateId,
-  });
+    const { error: recalcError } = await params.supabase.rpc("recalc_estimate_totals", {
+      p_estimate_id: estimateId,
+    });
 
-  if (recalcError) {
-    return { error: recalcError.message, estimateId: null };
+    if (recalcError) {
+      return { error: recalcError.message, estimateId: null };
+    }
   }
 
   if (isCreate) {
