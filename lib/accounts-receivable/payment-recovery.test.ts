@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markInvoicePaid } from "../invoices/service";
+import { ensureProjectCompletionInvoice, markInvoicePaid } from "../invoices/service";
 import { recordCustomerPayment } from "./service";
 
 const company = "00000000-0000-4000-8000-000000000001";
@@ -174,4 +174,64 @@ test("Mark Paid does not create receipts for rejected inserts, draft/void or alr
     assert.equal(f.payments.length, 0);
     assert.equal(f.events(), 0);
   }
+});
+
+// Stop at the insert boundary so these cases exercise the real draft calculation
+// without publishing events or touching an external database.
+async function completionFixture(base: number | null, billed: number, linked: number, pending: number, linkedId = invoiceId) {
+  const projectId = "synthetic-project";
+  const row = { company_id: company, project_id: projectId };
+  const rows: Record<string, Record<string, unknown>[]> = {
+    projects: [{ ...row, id: projectId, name: "Synthetic", contract_amount: base, estimated_cost: 750 }],
+    estimates: [],
+    invoices: [
+      { ...row, id: invoiceId, status: "sent", total_amount: billed },
+      { ...row, id: "ignore-void", status: "void", total_amount: 9999 },
+      { ...row, company_id: "other", status: "paid", total_amount: 9999 },
+    ],
+    change_orders: [
+      { ...row, status: "invoiced", invoice_id: linkedId, total_amount: linked },
+      { ...row, status: "approved", invoice_id: null, total_amount: pending },
+      { ...row, status: "pending_approval", total_amount: 9999 },
+    ],
+  };
+  const drafts: { status: string; total_amount: number }[] = [];
+  const client = { from(table: string) {
+    let data = rows[table];
+    return {
+      get data() { return data; },
+      select() { return this; },
+      eq(k: string, v: unknown) { data = data.filter(r => r[k] === v); return this; },
+      neq(k: string, v: unknown) { data = data.filter(r => r[k] !== v); return this; },
+      in(k: string, values: unknown[]) { data = data.filter(r => values.includes(r[k])); return this; },
+      is(k: string) { data = data.filter(r => r[k] == null); return this; },
+      order() { return this; },
+      limit() { return this; },
+      ilike() { return this; },
+      maybeSingle() { return { data: data[0] }; },
+      insert(payload: typeof drafts[number]) { assert.equal(table, "invoices"); drafts.push(payload); return this; },
+      single() { return { error: { message: "fixture stopped before write" } }; },
+    };
+  } };
+  const result = await ensureProjectCompletionInvoice({ supabase: client as never, companyId: company, projectId, userId });
+  if (drafts.length) assert.equal(drafts[0].status, "draft");
+  return { amount: drafts[0]?.total_amount, result };
+}
+
+test("completion credits prior billing once against the revised contract", async () => {
+  assert.equal((await completionFixture(1000, 200, 200, 0)).amount, 1000);
+  assert.equal((await completionFixture(1000, 500, 200, 150)).amount, 850);
+  assert.equal((await completionFixture(1000, 250, 0, 150)).amount, 900);
+  assert.equal((await completionFixture(1000, 1200, 200, 0)).amount, undefined);
+  assert.equal((await completionFixture(1000.01, 999.99, 0, 0)).amount, 0.02);
+});
+
+test("completion never bills internal cost or more than the unbilled contract", async () => {
+  assert.equal((await completionFixture(null, 0, 0, 0)).amount, undefined);
+  const voidLink = await completionFixture(1000, 0, 100, 0, "ignore-void");
+  assert.equal(voidLink.amount, undefined);
+  assert.match(voidLink.result.error ?? "", /void invoices/i);
+  const conflict = await completionFixture(1000, 1050, 0, 100);
+  assert.equal(conflict.amount, undefined);
+  assert.match(conflict.result.error ?? "", /review/i);
 });

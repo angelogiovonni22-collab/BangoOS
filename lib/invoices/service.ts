@@ -651,7 +651,7 @@ export async function ensureProjectCompletionInvoice(params: {
 
   const projectResult = await params.supabase
     .from("projects")
-    .select("id, name, customer_id, contract_amount, estimated_cost, created_by")
+    .select("id, name, customer_id, contract_amount, created_by")
     .eq("company_id", params.companyId)
     .eq("id", params.projectId)
     .maybeSingle();
@@ -686,7 +686,7 @@ export async function ensureProjectCompletionInvoice(params: {
       .select("id, change_order_number, title, total_amount, status, invoice_id")
       .eq("company_id", params.companyId)
       .eq("project_id", params.projectId)
-      .eq("status", "approved")
+      .in("status", ["approved", "invoiced"])
       .is("archived_at", null),
   ]);
 
@@ -699,14 +699,32 @@ export async function ensureProjectCompletionInvoice(params: {
   }
 
   const estimate = estimateResult.data?.[0] ?? null;
-  const baseContract = Number(estimate?.total_amount ?? project.contract_amount ?? project.estimated_cost ?? 0);
-  const uninvoicedChangeOrders = (changeOrdersResult.data ?? []).filter((changeOrder) => !changeOrder.invoice_id);
-  const changeOrderTotal = uninvoicedChangeOrders.reduce((sum, changeOrder) => sum + Number(changeOrder.total_amount || 0), 0);
-  const previouslyInvoiced = (priorInvoicesResult.data ?? []).reduce((sum, invoice) => sum + Number(invoice.total_amount || 0), 0);
-  const balanceDue = Math.max(0, Number((baseContract + changeOrderTotal - previouslyInvoiced).toFixed(2)));
+  // Contract value is customer pricing. Internal estimated cost is never billable.
+  const cents = (value: number | string | null | undefined) => Math.round(Number(value ?? 0) * 100);
+  const baseContract = cents(estimate?.total_amount ?? project.contract_amount);
+  const previous = priorInvoicesResult.data ?? [];
+  const activeIds = new Set(previous.map((invoice) => invoice.id));
+  const orders = changeOrdersResult.data ?? [];
+  const uninvoicedChangeOrders = orders.filter((order) => !order.invoice_id && order.status === "approved");
+  const unresolvedLink = orders.some((order) =>
+    order.invoice_id ? !activeIds.has(order.invoice_id) : order.status === "invoiced"
+  );
+  if (unresolvedLink) {
+    return { error: "Review change orders linked to missing or void invoices before final billing.", invoiceId: null, created: false };
+  }
 
+  // Prior invoices can include separately billed changes. Include those changes
+  // in contract value before subtracting prior invoices, but never add their lines again.
+  const revisedContract = orders.reduce((sum, order) => sum + cents(order.total_amount), baseContract);
+  const previouslyInvoiced = previous.reduce((sum, invoice) => sum + cents(invoice.total_amount), 0);
+  const balanceDue = revisedContract - previouslyInvoiced;
   if (balanceDue <= 0) {
     return { error: null, invoiceId: null, created: false };
+  }
+  const pendingTotal = uninvoicedChangeOrders.reduce((sum, order) => sum + cents(order.total_amount), 0);
+  const remainingBase = balanceDue - pendingTotal;
+  if (!Number.isSafeInteger(remainingBase) || remainingBase < 0 || uninvoicedChangeOrders.some((order) => cents(order.total_amount) < 0)) {
+    return { error: "Review prior billing and change order credits before creating the final invoice.", invoiceId: null, created: false };
   }
 
   const issueDate = localCalendarDate();
@@ -718,7 +736,7 @@ export async function ensureProjectCompletionInvoice(params: {
       description: previouslyInvoiced > 0 ? `Final balance - ${project.name}` : `Contract work - ${project.name}`,
       quantity: "1",
       unit: "lump_sum" as const,
-      rate: String(Math.max(0, baseContract - previouslyInvoiced)),
+      rate: String(remainingBase / 100),
       notes: estimate?.estimate_number ? `Based on approved estimate ${estimate.estimate_number}.` : "Based on the project contract amount.",
     },
     ...uninvoicedChangeOrders
@@ -729,7 +747,7 @@ export async function ensureProjectCompletionInvoice(params: {
         description: `${changeOrder.change_order_number} - ${changeOrder.title}`,
         quantity: "1",
         unit: "lump_sum" as const,
-        rate: String(Number(changeOrder.total_amount || 0)),
+        rate: String(cents(changeOrder.total_amount) / 100),
         notes: "Approved change order included in final invoice.",
       })),
   ].filter((line) => Number(line.rate || 0) > 0);
