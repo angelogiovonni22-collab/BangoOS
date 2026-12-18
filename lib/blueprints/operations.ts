@@ -86,6 +86,10 @@ export async function createTaskFromBlueprintIssue(supabase: SupabaseClient, inp
 export async function loadBlueprintProjectEstimates(supabase: SupabaseClient, input: { companyId: string; projectId: string }) {
   const response = await (supabase as unknown as { from: (table: string) => ReturnType<SupabaseClient["from"]> }).from("estimates")
     .select("id, estimate_number, title, status")
+    .in("status", ["draft", "internal_review", "ready", "revision_requested"])
+    .is("approval_signature_id", null)
+    .is("public_token_last_issued_at", null)
+    .or("conversion_state.is.null,conversion_state.neq.converted")
     .eq("company_id", input.companyId)
     .eq("project_id", input.projectId)
     .is("archived_at", null)

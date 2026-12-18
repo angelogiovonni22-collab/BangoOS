@@ -185,3 +185,13 @@ assert.match(service, /\.eq\("company_id", input\.companyId\)\.in\("id", changeO
 assert.match(projectImpact, /Financial exposure/);
 
 console.log("Blueprint operational integration contract checks passed.");
+
+const protectedTargets = readFileSync(resolve(root, "supabase/migrations/20261218170000_protect_blueprint_estimate_targets.sql"), "utf8");
+assert.equal(protectedTargets.match(/approval_signature_id is null and public_token_last_issued_at is null/g)?.length, 3);
+assert.equal(protectedTargets.match(/conversion_state is distinct from 'converted'/g)?.length, 3);
+assert.match(protectedTargets, /measurementMetricVersion/);
+assert.match(protectedTargets, /already linked to another estimate/);
+assert.match(service, /\.is\("approval_signature_id", null\)/);
+assert.match(service, /\.is\("public_token_last_issued_at", null\)/);
+assert.match(surface, /Choose an unsent estimate/);
+assert.doesNotMatch(surface, /current \|\| next\[0\]\?\.id \|\| ""/);
