@@ -18,7 +18,7 @@ class Recovery(unittest.TestCase):
         for bucket in vault.BUCKETS:
             (self.source / bucket).mkdir(parents=True)
         env = dict(RCLONE_CONFIG_QA_TYPE="crypt", RCLONE_CONFIG_QA_REMOTE=str(self.store),
-                   RCLONE_CONFIG_QA_PASSWORD=vault.run("obscure", secrets.token_urlsafe(32)).decode().strip())
+                   RCLONE_CONFIG_QA_PASSWORD=vault.run("obscure", "--", "-" + secrets.token_urlsafe(32)).decode().strip())
         ctx = patch.dict(os.environ, env)
         ctx.start()
         self.addCleanup(ctx.stop)
