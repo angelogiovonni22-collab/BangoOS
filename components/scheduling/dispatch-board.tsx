@@ -42,25 +42,25 @@ export function DispatchBoard({ resources, projectOptions, tradeOptions, onMove,
       </div>
 
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-        <Select value={project} onChange={(event) => setProject(event.target.value)}>
+        <Select aria-label={`${t("scheduling.dispatch.title")} — ${t("scheduling.filters.project")}`} value={project} onChange={(event) => setProject(event.target.value)}>
           <option value="all">{t("scheduling.filters.allProjects")}</option>
           {projectOptions.map((option) => (
             <option key={option.id} value={option.id}>{option.name}</option>
           ))}
         </Select>
-        <Select value={trade} onChange={(event) => setTrade(event.target.value)}>
+        <Select aria-label={`${t("scheduling.dispatch.title")} — ${t("scheduling.filters.trade")}`} value={trade} onChange={(event) => setTrade(event.target.value)}>
           <option value="all">{t("scheduling.filters.allTrades")}</option>
           {tradeOptions.map((option) => (
             <option key={option} value={option}>{option}</option>
           ))}
         </Select>
-        <Select value={shift} onChange={(event) => setShift(event.target.value as "all" | "day" | "swing" | "night")}>
+        <Select aria-label={`${t("scheduling.dispatch.title")} — ${t("scheduling.filters.shift")}`} value={shift} onChange={(event) => setShift(event.target.value as "all" | "day" | "swing" | "night")}>
           <option value="all">{t("scheduling.filters.allShifts")}</option>
           <option value="day">{t("scheduling.shift.day")}</option>
           <option value="swing">{t("scheduling.shift.swing")}</option>
           <option value="night">{t("scheduling.shift.night")}</option>
         </Select>
-        <Select value={status} onChange={(event) => setStatus(event.target.value as "all" | DispatchStatus)}>
+        <Select aria-label={`${t("scheduling.dispatch.title")} — ${t("scheduling.filters.allStatuses")}`} value={status} onChange={(event) => setStatus(event.target.value as "all" | DispatchStatus)}>
           <option value="all">{t("scheduling.filters.allStatuses")}</option>
           {statuses.map((item) => (
             <option key={item} value={item}>{t(`scheduling.dispatchStatus.${item}`)}</option>
