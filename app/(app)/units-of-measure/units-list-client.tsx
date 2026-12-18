@@ -106,30 +106,29 @@ export function UnitsListClient() {
           .from("units_of_measure")
           .select("id, is_system, is_active, unit_type, base_unit_id, conversion_factor");
 
-        let optionRequest = supabase
+        // Base units can belong to a different source or category than the filtered rows.
+        const optionRequest = supabase
           .from("units_of_measure")
           .select("id, code, name")
+          .or(`and(is_system.eq.true,company_id.is.null),and(is_system.eq.false,company_id.eq.${companyId})`)
           .order("code", { ascending: true });
 
         const applyScope = () => {
           if (source === "system") {
             listRequest = listRequest.eq("is_system", true).is("company_id", null);
             summaryRequest = summaryRequest.eq("is_system", true).is("company_id", null);
-            optionRequest = optionRequest.eq("is_system", true).is("company_id", null);
             return;
           }
 
           if (source === "company") {
             listRequest = listRequest.eq("is_system", false).eq("company_id", companyId);
             summaryRequest = summaryRequest.eq("is_system", false).eq("company_id", companyId);
-            optionRequest = optionRequest.eq("is_system", false).eq("company_id", companyId);
             return;
           }
 
           const scopeExpression = `and(is_system.eq.true,company_id.is.null),and(is_system.eq.false,company_id.eq.${companyId})`;
           listRequest = listRequest.or(scopeExpression);
           summaryRequest = summaryRequest.or(scopeExpression);
-          optionRequest = optionRequest.or(scopeExpression);
         };
 
         applyScope();
@@ -147,49 +146,41 @@ export function UnitsListClient() {
         if (category !== "all") {
           listRequest = listRequest.eq("category", category);
           summaryRequest = summaryRequest.eq("category", category);
-          optionRequest = optionRequest.eq("category", category);
         }
 
         if (measurementSystem !== "all") {
           listRequest = listRequest.eq("measurement_system", measurementSystem);
           summaryRequest = summaryRequest.eq("measurement_system", measurementSystem);
-          optionRequest = optionRequest.eq("measurement_system", measurementSystem);
         }
 
         if (unitType !== "all") {
           listRequest = listRequest.eq("unit_type", unitType);
           summaryRequest = summaryRequest.eq("unit_type", unitType);
-          optionRequest = optionRequest.eq("unit_type", unitType);
         }
 
         if (active !== "all") {
           listRequest = listRequest.eq("is_active", active === "active");
           summaryRequest = summaryRequest.eq("is_active", active === "active");
-          optionRequest = optionRequest.eq("is_active", active === "active");
         }
 
         if (fractional !== "all") {
           listRequest = listRequest.eq("allow_fractional_quantity", fractional === "fractional");
           summaryRequest = summaryRequest.eq("allow_fractional_quantity", fractional === "fractional");
-          optionRequest = optionRequest.eq("allow_fractional_quantity", fractional === "fractional");
         }
 
         if (hasConversion === "with_conversion") {
           listRequest = listRequest.not("base_unit_id", "is", null).not("conversion_factor", "is", null);
           summaryRequest = summaryRequest.not("base_unit_id", "is", null).not("conversion_factor", "is", null);
-          optionRequest = optionRequest.not("base_unit_id", "is", null).not("conversion_factor", "is", null);
         }
 
         if (hasConversion === "without_conversion") {
           listRequest = listRequest.is("base_unit_id", null);
           summaryRequest = summaryRequest.is("base_unit_id", null);
-          optionRequest = optionRequest.is("base_unit_id", null);
         }
 
         if (baseUnitId) {
           listRequest = listRequest.eq("base_unit_id", baseUnitId);
           summaryRequest = summaryRequest.eq("base_unit_id", baseUnitId);
-          optionRequest = optionRequest.eq("base_unit_id", baseUnitId);
         }
 
         switch (sortBy) {
@@ -223,7 +214,7 @@ export function UnitsListClient() {
         const from = (page - 1) * PAGE_SIZE;
         const to = from + PAGE_SIZE - 1;
 
-        const [{ data, count, error }, { data: summaryRows }, { data: optionRows }] = await Promise.all([
+        const [{ data, count, error }, { data: summaryRows }, { data: optionRows, error: optionError }] = await Promise.all([
           listRequest.range(from, to),
           summaryRequest,
           optionRequest,
@@ -233,8 +224,9 @@ export function UnitsListClient() {
           return;
         }
 
-        if (error) {
-          setErrorMessage(error.message);
+        const requestError = error ?? optionError;
+        if (requestError) {
+          setErrorMessage(requestError.message);
           setIsLoading(false);
           return;
         }
