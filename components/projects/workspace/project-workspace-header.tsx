@@ -10,7 +10,7 @@ import {
   Receipt,
   Share2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, getButtonClassName } from "@/components/ui";
 import { WorkspaceHeader } from "@/components/workspace";
 import { useI18n } from "@/lib/i18n/provider";
@@ -48,6 +48,44 @@ export function ProjectWorkspaceHeader({
   const [statusBusy, setStatusBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const statusContainer = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = statusContainer.current;
+    if (!statusMenuOpen || !container) return;
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    function dismissOutside(event: Event) {
+      if (event.target instanceof Node && !container?.contains(event.target)) {
+        setStatusMenuOpen(false);
+      }
+    }
+    function navigate(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setStatusMenuOpen(false);
+        trigger?.focus();
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const items = Array.from(container?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+      if (!items.length) return;
+      event.preventDefault();
+      const index = items.findIndex((item) => item === document.activeElement);
+      if (event.key === "Home") items[0].focus();
+      else if (event.key === "End") items[items.length - 1].focus();
+      else if (event.key === "ArrowUp") items[index <= 0 ? items.length - 1 : index - 1].focus();
+      else items[(index + 1) % items.length].focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", navigate);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", navigate);
+    };
+  }, [statusMenuOpen]);
+
   const statusTone = useMemo(() => statusToneClass(statusKey), [statusKey]);
   const projectId = useMemo(() => {
     const match = pathname.match(/^\/projects\/([^/?#]+)/);
@@ -217,7 +255,7 @@ export function ProjectWorkspaceHeader({
             </div>
 
             {statusKey !== "cancelled" ? (
-              <div className="relative">
+              <div ref={statusContainer} className="relative">
                 <Button
                   type="button"
                   size="sm"

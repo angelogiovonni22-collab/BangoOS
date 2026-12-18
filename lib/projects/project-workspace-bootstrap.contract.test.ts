@@ -138,3 +138,10 @@ assert.match(financialService, /workingScopeBudget = scopeCostRows\.length > 0/,
 assert.match(financialService, /revisedBudget = toMoney\(workingScopeBudget \+ approvedChangeOrderCost\)/, "projected budget must combine live scope cost and approved change-order cost");
 assert.match(financialService, /originalBudget/, "accepted estimate budget must remain available as the immutable baseline");
 assert.match(financialTypes, /"project_scope_items"/, "financial metric provenance must identify the live project scope source");
+
+for (const event of ["pointerdown", "focusin", "keydown"]) {
+  assert.ok(projectHeader.includes(`document.addEventListener("${event}"`));
+  assert.ok(projectHeader.includes(`document.removeEventListener("${event}"`));
+}
+assert.ok(projectHeader.includes('event.key === "Escape"'));
+assert.ok(projectHeader.includes('trigger?.focus()'));
