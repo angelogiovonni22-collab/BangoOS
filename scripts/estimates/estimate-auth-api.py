@@ -83,7 +83,7 @@ grant select on public.supplier_price_entries to authenticated;
     return ("\\set ON_ERROR_STOP on\nbegin;\n" + schema + support + helpers + migrations
             + grants + rls + "\n" + (HERE / "estimate-auth-policy-baseline.sql").read_text()
             + "\n\\ir ../../supabase/migrations/20261219171102_guard_estimate_write_roles.sql\n"
-            + "\\ir estimate-auth-collaborator-candidate.sql\n"
+            + "\\ir ../../supabase/migrations/20261219173411_guard_estimate_collaborator_references.sql\n"
             + "commit;\nnotify pgrst, 'reload schema';\n")
 
 def local_config(status_file):
@@ -231,7 +231,10 @@ commit;""")
                      {"prepared_by":outside["id"],"updated_by":estimator["id"]},
                      {"updated_by":owner["id"]}):
         stack.rest("PATCH",f"estimates?id=eq.{e}",estimator["token"],mutation,(403,))
-    rpc(accountant,"save_estimate_revision_lines",save_payload(accountant,1,1.2,25.83),(400,403,404))
+    rpc(accountant,"save_estimate_revision_lines",save_payload(accountant,1,1.2,25.83),(403,))
+    outsider_payload=save_payload(outside,1,1.2,25.83)
+    outsider_payload["p_company_id"]=other
+    rpc(outside,"save_estimate_revision_lines",outsider_payload,(403,))
     final=stack.rows("estimates",estimator,e)[0]
     check(final["created_by"]==owner["id"] and final["prepared_by"]==owner["id"] and final["updated_by"]==estimator["id"]
           and final["total_amount"]==516.67,"denied identity mutation changed estimate")
