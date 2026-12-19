@@ -15,6 +15,7 @@ def query(sql):
 def exercise(case):
     company, project, version, annotation, first, second = [str(uuid4()) for _ in range(6)]
     query(f"""
+      insert into companies(id) values ('{company}');
       insert into estimates(id, company_id, project_id, status) values
         ('{first}', '{company}', '{project}', 'draft'),
         ('{second}', '{company}', '{project}', 'draft');
