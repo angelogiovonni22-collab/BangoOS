@@ -116,12 +116,12 @@ export async function deleteBlueprintMarkup(
   if (response.data?.id !== identity.markupId) throw new Error("Markup not deleted.");
 }
 
-export function blueprintMarkupDeletionMessage(error: unknown, locale: string): string {
+export function blueprintMarkupDeletionMessage(error: unknown, locale: string, linkedHint = false): string {
   // PostgREST returns an object, not necessarily an Error. Only recognize our
   // specific source-retention constraint; other failures get a safe message.
   const message = typeof error === "object" && error !== null && "message" in error
     ? String(error.message) : "";
-  const linked = message.includes("Keep the source of the linked estimate line.");
+  const linked = linkedHint || message.includes("Keep the source of the linked estimate line.");
   return linked
     ? locale === "es"
       ? "Esta medición está vinculada a una partida de un presupuesto y debe conservarse."
