@@ -18,6 +18,7 @@ $$;
 \ir ../../supabase/migrations/20261218180000_preserve_estimate_line_identity.sql
 create trigger qa after insert on public.blueprint_operational_links for each row execute function public.apply_blueprint_takeoff_classification_on_link();
 
+savepoint before_examples;
 do $qa$
 declare c uuid:=gen_random_uuid();p uuid:=gen_random_uuid();v uuid:=gen_random_uuid();a uuid:=gen_random_uuid();e uuid:=gen_random_uuid();x uuid;st text;
 begin
@@ -61,4 +62,9 @@ exception when raise_exception then
 end;
 if (select count(*) from public.estimate_line_items where estimate_id=e)<>1 or (select title from public.estimates where id=e)<>'Priced' then raise exception 'partial write';end if;
 end;$qa$;
+\if :{?isolated_races}
+rollback to before_examples;
+commit;
+\else
 rollback;
+\endif
