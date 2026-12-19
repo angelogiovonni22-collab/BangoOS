@@ -83,7 +83,7 @@ grant select on public.supplier_price_entries to authenticated;
     return ("\\set ON_ERROR_STOP on\nbegin;\n" + schema + support + helpers + migrations
             + grants + rls + "\n" + (HERE / "estimate-auth-policy-baseline.sql").read_text()
             + "\n\\ir ../../supabase/migrations/20261219171102_guard_estimate_write_roles.sql\n"
-            + "\\ir ../../supabase/migrations/20261219173411_guard_estimate_collaborator_references.sql\n"
+            + "\\ir ../../supabase/migrations/20261219201304_guard_estimate_collaborator_references.sql\n"
             + "commit;\nnotify pgrst, 'reload schema';\n")
 
 def local_config(status_file):
