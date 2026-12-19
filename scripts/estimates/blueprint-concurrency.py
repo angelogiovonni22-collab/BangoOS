@@ -81,3 +81,6 @@ if __name__ == "__main__":
                    str(Path(__file__).with_name("blueprint-transfer.sql"))], check=True)
     for scenario in ("retry", "different", "rollback", "stale"):
         exercise(scenario)
+
+    # Run after concurrency fixtures so temporary RLS changes cannot affect them.
+    subprocess.run(PSQL + ["-f", str(Path(__file__).with_name("estimate-write-role-guard-test.sql"))], check=True)

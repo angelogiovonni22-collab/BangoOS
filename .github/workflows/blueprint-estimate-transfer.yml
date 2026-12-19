@@ -5,6 +5,7 @@ on:
       - '.github/workflows/blueprint-estimate-transfer.yml'
       - 'scripts/estimates/blueprint-transfer.sql'
       - 'scripts/estimates/blueprint-concurrency.py'
+      - 'scripts/estimates/estimate-write-role-guard-test.sql'
       - 'lib/estimates/service.ts'
       - 'supabase/migrations/*blueprint*sql'
       - 'supabase/migrations/*estimate*sql'
