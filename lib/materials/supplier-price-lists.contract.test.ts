@@ -28,6 +28,36 @@ for (const unit of ["LF", "Lin Ft", "linear foot"]) assert.equal(supplierEstimat
 assert.equal(supplierEstimateUnit("CY"), "cubic_yard");
 assert.equal(supplierEstimateUnit("EA"), "each");
 for (const unit of ["box", "m²", "sheet", ""]) assert.equal(supplierEstimateUnit(unit), undefined);
-assert.equal(compatibleSupplierUnit("EA", "square_foot", "Source annotation synthetic"), undefined);
-assert.equal(compatibleSupplierUnit("SF", "square_foot", "Source annotation synthetic"), "square_foot");
-assert.equal(compatibleSupplierUnit("LF", "each", ""), "linear_foot");
+assert.equal(compatibleSupplierUnit("EA", "square_foot", true), undefined);
+assert.equal(compatibleSupplierUnit("SF", "square_foot", true), "square_foot");
+assert.equal(compatibleSupplierUnit("LF", "each", false), "linear_foot");
+
+assert.equal(compatibleSupplierUnit("EA", "square_foot", false), "each");
+assert.equal(compatibleSupplierUnit("SF", "linear_foot", true), undefined);
+assert.equal(compatibleSupplierUnit("LF", "linear_foot", true), "linear_foot");
+
+import { estimateTakeoffIds } from "../blueprints/operations";
+
+async function verifyTakeoffLookup() {
+  const ids = Array.from({ length: 76 }, (_, i) => String(i));
+  let calls = 0;
+  const query = {
+    from(table: string) { assert.equal(table, "blueprint_operational_links"); return this; },
+    select(column: string) { assert.equal(column, "target_id"); return this; },
+    eq(column: string, value: string) {
+      assert.equal(value, column === "company_id" ? "test-company" : "estimate_line_item");
+      return this;
+    },
+    in(column: string, values: string[]) {
+      assert.equal(column, "target_id");
+      assert.ok(values.length <= 75);
+      calls++;
+      return calls > 2 ? { error: true } : { data: [{ target_id: values[0] }] };
+    },
+  };
+  const db = query as unknown as Parameters<typeof estimateTakeoffIds>[0];
+  assert.deepEqual(await estimateTakeoffIds(db, "test-company", []), new Set());
+  assert.deepEqual(await estimateTakeoffIds(db, "test-company", ids), new Set(["0", "75"]));
+  assert.equal(await estimateTakeoffIds(db, "test-company", ids), null);
+}
+void verifyTakeoffLookup().catch((error) => { throw error; });

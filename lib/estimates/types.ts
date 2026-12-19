@@ -44,6 +44,7 @@ export type EstimateLineItemRow = Database["public"]["Tables"]["estimate_line_it
 export type EstimateLineItemInsert = Database["public"]["Tables"]["estimate_line_items"]["Insert"];
 
 export type EstimateLineItemDraft = {
+  unitProtection?: "blueprint" | "unknown";
   id: string;
   sortOrder: number;
   itemCode: string;

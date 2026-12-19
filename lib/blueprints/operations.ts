@@ -15,6 +15,18 @@ function operationalLinks(supabase: SupabaseClient) {
   return (supabase as unknown as { from: (table: string) => ReturnType<SupabaseClient["from"]> }).from("blueprint_operational_links");
 }
 
+export async function estimateTakeoffIds(supabase: SupabaseClient, companyId: string, ids: string[]) {
+  const linked = new Set<string>();
+  for (let i = 0; i < ids.length; i += 75) {
+    const { data, error } = await operationalLinks(supabase).select("target_id")
+      .eq("company_id", companyId).eq("target_type", "estimate_line_item")
+      .in("target_id", ids.slice(i, i + 75));
+    if (error || !data) return null;
+    for (const row of data as { target_id: string }[]) linked.add(row.target_id);
+  }
+  return linked;
+}
+
 export async function loadBlueprintSourcesForOperationalRecords(supabase: SupabaseClient, input: { targetType: BlueprintOperationalLink["targetType"]; targetIds: string[] }): Promise<BlueprintOperationalSource[]> {
   if (!input.targetIds.length) return [];
   const links = await operationalLinks(supabase).select("project_id, blueprint_version_id, annotation_id, target_id, created_at").eq("target_type", input.targetType).in("target_id", input.targetIds).order("created_at", { ascending: false });

@@ -15,7 +15,7 @@ export function supplierEstimateUnit(raw: string): EstimateUnit | undefined {
   return units.get(raw.toLowerCase().replace(/[ ._-]+/g, ""));
 }
 
-export function compatibleSupplierUnit(raw: string, unit: EstimateUnit, notes: string) {
+export function compatibleSupplierUnit(raw: string, unit: EstimateUnit, protectedUnit: boolean) {
   const parsed = supplierEstimateUnit(raw);
-  return notes.startsWith("Source annotation ") && parsed !== unit ? undefined : parsed;
+  return protectedUnit && parsed !== unit ? undefined : parsed;
 }
