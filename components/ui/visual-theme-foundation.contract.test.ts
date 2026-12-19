@@ -123,3 +123,13 @@ test("workspace headings share a type scale and spacing", () => {
   assert.match(styles, /\.bos-workspace-title\s*\{[^}]*var\(--font-size-h2\)/);
   assert.match(sectionHeader, /text-card-title/);
 });
+
+test("shared dialog actions remain accessible on short and narrow screens", () => {
+  const styles = readFileSync(new URL("../../app/visual-consistency.css", import.meta.url), "utf8");
+  const dialog = readFileSync(new URL("./dialog.tsx", import.meta.url), "utf8");
+  assert.match(dialog, /data-bos-dialog="true"/);
+  assert.match(dialog, /bos-dialog-actions/);
+  assert.match(styles, /\[data-bos-dialog="true"\]\s*\{[^}]*100dvh[^}]*overflow: auto/);
+  assert.match(styles, /\.bos-dialog-actions[^}]*white-space: normal/);
+  assert.match(styles, /\.bos-dialog-actions[^}]*--control-height-lg/);
+});

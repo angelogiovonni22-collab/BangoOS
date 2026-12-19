@@ -1,0 +1,20 @@
+name: Dialog layout
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dialog-layout.yml'
+      - 'scripts/audit/dialog-layout.mjs'
+      - 'components/ui/dialog.tsx'
+      - 'components/ui/modal-footer.tsx'
+      - 'app/visual-consistency.css'
+permissions:
+  contents: read
+jobs:
+  dialog-layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node scripts/audit/dialog-layout.mjs
