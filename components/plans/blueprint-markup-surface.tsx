@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowUpRight, BrickWall, Camera, CheckCircle2, ClipboardPlus, Eye, EyeOff, Hand, ImageIcon, Layers3, ListFilter, LockKeyhole, MapPin, Pencil, Radio, Ruler, ScanLine, Shapes, SquareDashed, Trash2, Type, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useI18n } from "@/lib/i18n/provider";
 import { subscribeToBlueprintCollaboration } from "@/lib/blueprints/realtime";
 import { loadBlueprintMedia, uploadBlueprintMedia, type BlueprintMediaAttachment } from "@/lib/blueprints/media-attachments";
 import { loadBlueprintSymbols, type BlueprintSymbol } from "@/lib/blueprints/symbols";
@@ -17,6 +18,7 @@ import { assignBlueprintIssueToWorkforce, createChangeOrderFromBlueprintIssue, c
 import {
   createBlueprintMarkup,
   deleteBlueprintMarkup,
+  blueprintMarkupDeletionMessage,
   loadBlueprintMarkups,
   updateBlueprintMarkupStatus,
   type BlueprintMarkup,
@@ -58,6 +60,7 @@ export function BlueprintMarkupSurface({
   focusAnnotationId,
 }: BlueprintMarkupSurfaceProps) {
   const supabase = useMemo(() => createClient(), []);
+  const { locale } = useI18n();
   const surfaceRef = useRef<SVGSVGElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<{ pointerId: number; start: Point; points: Point[] } | null>(null);
@@ -481,15 +484,35 @@ export function BlueprintMarkupSurface({
     setDraft([]);
   };
 
+  const isEstimateSource = (markup: BlueprintMarkup) =>
+    operationalLinks.some((link) => link.annotationId === markup.id && link.targetType === "estimate_line_item");
+
+  const requestMarkupDeletion = (markup: BlueprintMarkup | null) => {
+    if (!markup) return;
+    if (isEstimateSource(markup)) {
+      setPendingDelete(null);
+      setError(blueprintMarkupDeletionMessage(null, locale, true));
+      return;
+    }
+    setError(null);
+    setPendingDelete(markup);
+  };
+
   const removeMarkup = async (markup: BlueprintMarkup) => {
     if (!supabase || markup.createdBy !== userId) return;
+    if (isEstimateSource(markup)) {
+      setPendingDelete(null);
+      setError(blueprintMarkupDeletionMessage(null, locale, true));
+      return;
+    }
     setSaving(true);
     try {
       await deleteBlueprintMarkup(supabase, { ...identity, markupId: markup.id });
       await reload();
       setPendingDelete(null);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Could not delete this markup.");
+      setPendingDelete(null);
+      setError(blueprintMarkupDeletionMessage(deleteError, locale));
     } finally {
       setSaving(false);
     }
@@ -556,18 +579,18 @@ export function BlueprintMarkupSurface({
         <button
           type="button"
           disabled={!lastOwnedMarkup || saving}
-          onClick={() => setPendingDelete(lastOwnedMarkup ?? null)}
+          onClick={() => requestMarkupDeletion(lastOwnedMarkup ?? null)}
           className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 text-[11px] font-semibold text-slate-200 hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-35"
-          title="Delete your most recent markup"
+          title={locale === "es" ? "Eliminar tu última anotación" : "Delete your most recent markup"}
         >
           <Trash2 size={13} aria-hidden="true" />
-          <span className="hidden sm:inline">Undo last</span>
+          <span className="hidden sm:inline">{locale === "es" ? "Deshacer última" : "Undo last"}</span>
         </button>
         {pendingDelete ? (
-          <div className="flex items-center gap-1 rounded-md border border-amber-300/50 bg-amber-950/80 px-2 py-1 text-[11px] text-amber-50" role="alertdialog" aria-label="Confirm undo last markup">
-            <span className="hidden sm:inline">Delete last markup?</span>
-            <button type="button" disabled={saving} onClick={() => void removeMarkup(pendingDelete)} className="rounded bg-red-600 px-2 py-1 font-semibold text-white hover:bg-red-500 disabled:opacity-50">Delete</button>
-            <button type="button" disabled={saving} onClick={() => setPendingDelete(null)} className="rounded border border-white/20 px-2 py-1 font-semibold hover:bg-white/10 disabled:opacity-50">Cancel</button>
+          <div className="flex items-center gap-1 rounded-md border border-amber-300/50 bg-amber-950/80 px-2 py-1 text-[11px] text-amber-50" role="alertdialog" aria-label={locale === "es" ? "Confirmar eliminación de la última anotación" : "Confirm undo last markup"}>
+            <span className="hidden sm:inline">{locale === "es" ? "¿Eliminar la última anotación?" : "Delete last markup?"}</span>
+            <button type="button" disabled={saving} onClick={() => void removeMarkup(pendingDelete)} className="rounded bg-red-600 px-2 py-1 font-semibold text-white hover:bg-red-500 disabled:opacity-50">{locale === "es" ? "Eliminar" : "Delete"}</button>
+            <button type="button" disabled={saving} onClick={() => setPendingDelete(null)} className="rounded border border-white/20 px-2 py-1 font-semibold hover:bg-white/10 disabled:opacity-50">{locale === "es" ? "Cancelar" : "Cancel"}</button>
           </div>
         ) : null}
         <span className="ml-auto text-[10px] text-slate-400">{saving ? "Saving…" : loading ? "Loading…" : calibration ? `Calibrated · ${visibleMarkups.length} items` : `${visibleMarkups.length} markup${visibleMarkups.length === 1 ? "" : "s"}`}</span>
