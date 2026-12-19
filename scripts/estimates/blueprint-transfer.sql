@@ -31,7 +31,7 @@ $$;
 \ir ../../supabase/migrations/20261218161838_preserve_estimate_line_identity.sql
 \ir ../../supabase/migrations/20261219015639_guard_blueprint_estimate_pricing.sql
 grant truncate on public.blueprint_operational_links, public.estimate_line_items to anon, authenticated;
-\ir blueprint-source-retention.sql
+\ir ../../supabase/migrations/20261219164747_guard_blueprint_estimate_source.sql
 create trigger qa after insert on public.blueprint_operational_links for each row execute function public.apply_blueprint_takeoff_classification_on_link();
 
 grant usage on schema auth to authenticated;
