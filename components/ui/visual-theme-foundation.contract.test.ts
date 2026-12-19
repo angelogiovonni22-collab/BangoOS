@@ -111,3 +111,15 @@ test("visual uplift preserves Orion provider architecture", () => {
   assert.match(shell, /OrionUnifiedVoiceProvider/);
   assert.match(shell, /PersistentOrion/);
 });
+
+test("workspace headings share a type scale and spacing", () => {
+  const styles = readFileSync(new URL("../../app/visual-consistency.css", import.meta.url), "utf8");
+  const scheduling = readFileSync(new URL("../scheduling/scheduling-header.tsx", import.meta.url), "utf8");
+  for (const header of [pageHeader, scheduling]) {
+    assert.match(header, /bos-workspace-heading/);
+    assert.match(header, /bos-workspace-title/);
+    assert.match(header, /bos-workspace-description/);
+  }
+  assert.match(styles, /\.bos-workspace-title\s*\{[^}]*var\(--font-size-h2\)/);
+  assert.match(sectionHeader, /text-card-title/);
+});

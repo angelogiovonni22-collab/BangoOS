@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -75,11 +76,11 @@ export default async function TradePartnerMessagesPage({ searchParams }: PagePro
 
   return (
     <div className="container-content space-y-5">
-      <section className="rounded-2xl border border-[var(--bos-border-default)] bg-[var(--bos-bg-panel)] p-5 shadow-[var(--shadow-card)]">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8ec3ff]">B.O.S. Communications</p>
-        <h1 className="mt-2 text-2xl font-semibold text-[var(--bos-text-primary)]">Trade Partner Messages</h1>
-        <p className="mt-2 max-w-3xl text-sm text-[var(--bos-text-secondary)]">Two-way project communication with assigned subcontractors. Each conversation is isolated to the assigned project and vendor.</p>
-      </section>
+      <PageHeader
+        eyebrow={locale === "es" ? "Comunicaciones B.O.S." : "B.O.S. Communications"}
+        title={locale === "es" ? "Mensajes de subcontratistas" : "Trade Partner Messages"}
+        description={locale === "es" ? "Cada conversación se limita al proyecto y al subcontratista asignados." : "Each conversation is limited to the assigned project and trade partner."}
+      />
 
       {query.notice ? <div className="rounded-xl border border-emerald-300/40 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">{query.notice}</div> : null}
       {query.error ? <div className="rounded-xl border border-rose-300/40 bg-rose-50 p-3 text-sm font-semibold text-rose-900">{query.error}</div> : null}
