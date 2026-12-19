@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { estimateTakeoffIds } from "@/lib/blueprints/operations";
 import { localCalendarDate } from "@/lib/dates/calendar-date";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, ErrorState, PageHeader, SkeletonLoader } from "@/components/ui";
@@ -255,6 +256,8 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
         return;
       }
 
+      const takeoffs = await estimateTakeoffIds(supabase, workspace.context.companyId,
+        estimateResult.data.lineItems.map((line) => line.id));
       if (isSubscribed) {
         setValues({
           title: estimateResult.data.estimate.title,
@@ -284,6 +287,7 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
           estimateResult.data.lineItems.length > 0
             ? estimateResult.data.lineItems.map((lineItem) => ({
                 id: lineItem.id,
+                unitProtection: takeoffs === null ? "unknown" : takeoffs.has(lineItem.id) ? "blueprint" : undefined,
                 sortOrder: lineItem.sort_order,
                 itemCode: lineItem.item_code || "",
                 category: lineItem.category as EstimateLineItemDraft["category"],
