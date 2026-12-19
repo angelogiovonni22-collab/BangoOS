@@ -56,7 +56,7 @@ create policy qa_link_insert on public.blueprint_operational_links for insert to
 with check(public.is_company_member(company_id) and public.blueprint_project_belongs_to_company(project_id,company_id) and created_by=auth.uid());
 alter table public.supplier_price_entries enable row level security;
 create policy qa_supplier_read on public.supplier_price_entries for select to authenticated using(public.is_company_member(company_id));
-\ir estimate-write-role-guard.sql
+\ir ../../supabase/migrations/20261219170429_guard_estimate_write_roles.sql
 
 do $qa$
 declare c uuid:=gen_random_uuid();foreign_c uuid:=gen_random_uuid();p uuid:=gen_random_uuid();v uuid:=gen_random_uuid();
