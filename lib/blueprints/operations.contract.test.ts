@@ -186,7 +186,7 @@ assert.match(projectImpact, /Financial exposure/);
 
 console.log("Blueprint operational integration contract checks passed.");
 
-const protectedTargets = readFileSync(resolve(root, "supabase/migrations/20261218170000_protect_blueprint_estimate_targets.sql"), "utf8");
+const protectedTargets = readFileSync(resolve(root, "supabase/migrations/20261218160406_protect_blueprint_estimate_targets.sql"), "utf8");
 assert.equal(protectedTargets.match(/approval_signature_id is null and public_token_last_issued_at is null/g)?.length, 3);
 assert.equal(protectedTargets.match(/conversion_state is distinct from 'converted'/g)?.length, 3);
 assert.match(protectedTargets, /measurementMetricVersion/);

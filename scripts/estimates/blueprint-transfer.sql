@@ -15,9 +15,9 @@ create table public.estimates (id uuid primary key default gen_random_uuid(), co
 create function public.recalc_estimate_totals(uuid) returns void language sql as $$
   update public.estimates set total_amount = (select sum(line_total) from public.estimate_line_items where estimate_id=$1) where id=$1;
 $$;
-\ir ../../supabase/migrations/20261218170000_protect_blueprint_estimate_targets.sql
-\ir ../../supabase/migrations/20261218180000_preserve_estimate_line_identity.sql
-\ir ../../supabase/migrations/20261219015100_guard_blueprint_estimate_pricing.sql
+\ir ../../supabase/migrations/20261218160406_protect_blueprint_estimate_targets.sql
+\ir ../../supabase/migrations/20261218161838_preserve_estimate_line_identity.sql
+\ir ../../supabase/migrations/20261219015639_guard_blueprint_estimate_pricing.sql
 create trigger qa after insert on public.blueprint_operational_links for each row execute function public.apply_blueprint_takeoff_classification_on_link();
 
 grant usage on schema auth to authenticated;
