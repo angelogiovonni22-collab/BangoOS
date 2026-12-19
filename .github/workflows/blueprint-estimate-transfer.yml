@@ -5,6 +5,7 @@ on:
       - '.github/workflows/blueprint-estimate-transfer.yml'
       - 'scripts/estimates/blueprint-transfer.sql'
       - 'scripts/estimates/blueprint-concurrency.py'
+      - 'scripts/estimates/estimate-write-role-guard-test.sql'
       - 'lib/estimates/service.ts'
       - 'supabase/migrations/*blueprint*sql'
       - 'supabase/migrations/*estimate*sql'
@@ -20,3 +21,8 @@ jobs:
           persist-credentials: false
       - name: Check takeoff and estimate edits on a temporary PostgreSQL cluster
         run: pg_virtualenv python3 scripts/estimates/blueprint-concurrency.py
+      - name: Generate temporary source role migration filename using pinned Supabase CLI
+        run: |
+          npx --yes supabase@2.79.0 --version
+          npx --yes supabase@2.79.0 migration new --help
+          npx --yes supabase@2.79.0 migration new guard_estimate_write_roles
