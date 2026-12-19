@@ -49,3 +49,6 @@ create trigger trg_guard_blueprint_estimate_source
 before delete or update of target_type, target_id, company_id, annotation_id, blueprint_version_id, project_id
 on public.blueprint_operational_links
 for each row execute function public.guard_blueprint_estimate_source();
+
+-- TRUNCATE bypasses row triggers and RLS. Neither browser role needs it.
+revoke truncate on public.blueprint_operational_links, public.estimate_line_items from public, anon, authenticated;
