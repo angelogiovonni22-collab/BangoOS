@@ -63,3 +63,12 @@ test("internal estimate detail exposes an Orion-visible contract action", () => 
   assert.match(read("components/estimates/send-contract-button.tsx"), /data-orion-action="estimate\.send-contract"/);
   assert.match(read("components/estimates/estimate-detail.tsx"), /SendContractButton/);
 });
+
+test("estimate validation alert ignores cleared errors and stays bilingual", () => {
+  const form = read("components/estimates/estimate-form.tsx");
+  assert.match(form, /Object\.values\(errors\)\.some\(Boolean\) \|\| Object\.values\(prospectErrors\)\.some\(Boolean\)/);
+  assert.doesNotMatch(form, /Object\.keys\(errors\)\.length > 0/);
+  assert.match(form, /Completa la información requerida del presupuesto/);
+  assert.equal(Object.values({ "lineItems.0": undefined, "lineItems.1": undefined }).some(Boolean), false);
+  assert.equal(Object.values({ "lineItems.0": undefined, title: "Required" }).some(Boolean), true);
+});

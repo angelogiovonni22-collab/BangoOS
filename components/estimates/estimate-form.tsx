@@ -504,8 +504,8 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
         <RecordPhotoUpload ref={photoUploadRef} entityType="estimate" />
         <EstimateNotesTermsSection values={values} onFieldChange={onFieldChange} />
 
-        {Object.keys(errors).length > 0 || Object.keys(prospectErrors).length > 0 ? (
-          <div role="alert" data-orion-status="estimate-validation-error" className="rounded-[var(--radius-md)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-4 py-3 text-sm text-[var(--color-danger-700)]">Please complete the highlighted required estimate and customer information before saving.</div>
+        {Object.values(errors).some(Boolean) || Object.values(prospectErrors).some(Boolean) ? (
+          <div role="alert" data-orion-status="estimate-validation-error" className="rounded-[var(--radius-md)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-4 py-3 text-sm text-[var(--color-danger-700)]">{locale === "es" ? "Completa la información requerida del presupuesto y del cliente antes de guardar." : "Please complete the highlighted required estimate and customer information before saving."}</div>
         ) : null}
 
         {errorMessage ? <div role="alert" data-orion-status="estimate-save-error" className="rounded-[var(--radius-md)] border border-[var(--color-danger-200)] bg-[var(--color-danger-50)] px-4 py-3 text-sm text-[var(--color-danger-700)]">{errorMessage}</div> : null}
