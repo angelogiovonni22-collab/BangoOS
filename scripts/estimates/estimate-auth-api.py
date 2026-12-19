@@ -66,7 +66,7 @@ create table public.estimate_items(estimate_id uuid, section_id uuid, deleted_at
         ("20260726110000_estimate_numbering_and_recalc_rpcs.sql", "public.round_money"),
         ("20260808181500_estimate_line_item_recalc_alignment.sql", "public.recalc_estimate_totals"),
     ])
-    grants = """grant usage on schema private to authenticated;
+    grants = """revoke usage on schema private from public, anon, authenticated;
 grant execute on function private.is_bos_platform_admin(), private.can_access_internal_project(uuid,uuid) to authenticated;
 grant select on public.profiles, public.projects, public.customers, public.estimate_sections, public.estimate_items, public.cost_codes to authenticated;
 grant select,insert,update,delete on public.estimates, public.estimate_line_items, public.blueprint_annotations, public.blueprint_operational_links to authenticated;
@@ -83,6 +83,7 @@ grant select on public.supplier_price_entries to authenticated;
     return ("\\set ON_ERROR_STOP on\nbegin;\n" + schema + support + helpers + migrations
             + grants + rls + "\n" + (HERE / "estimate-auth-policy-baseline.sql").read_text()
             + "\n\\ir ../../supabase/migrations/20261219171102_guard_estimate_write_roles.sql\n"
+            + "\\ir estimate-auth-collaborator-candidate.sql\n"
             + "commit;\nnotify pgrst, 'reload schema';\n")
 
 def local_config(status_file):
@@ -224,7 +225,18 @@ commit;""")
     check(headers[0]["total_amount"]==516.67 and headers[0]["created_by"]==owner["id"]
           and headers[0]["prepared_by"]==owner["id"] and headers[0]["updated_by"]==estimator["id"],"header or protected creator/preparer changed")
     check(stack.rest("GET",link_path,estimator["token"])[0]["id"]==links[0]["id"],"source identity changed")
+    check(stack.rows("profiles",estimator,owner["id"])==[],"profile privacy was expanded")
+    for mutation in ({"created_by":estimator["id"],"updated_by":estimator["id"]},
+                     {"created_by":None,"updated_by":estimator["id"]},
+                     {"prepared_by":outside["id"],"updated_by":estimator["id"]},
+                     {"updated_by":owner["id"]}):
+        stack.rest("PATCH",f"estimates?id=eq.{e}",estimator["token"],mutation,(403,))
+    rpc(accountant,"save_estimate_revision_lines",save_payload(accountant,1,1.2,25.83),(400,403,404))
+    final=stack.rows("estimates",estimator,e)[0]
+    check(final["created_by"]==owner["id"] and final["prepared_by"]==owner["id"] and final["updated_by"]==estimator["id"]
+          and final["total_amount"]==516.67,"denied identity mutation changed estimate")
     print("PASS independent estimator Auth repricing and re-login persisted original source identity and totals",flush=True)
+    print("PASS original creator immutable, foreign preparer denied, editor impersonation denied, profile privacy retained",flush=True)
 
 if __name__ == "__main__":
     check(len(sys.argv)==2,"provide local supabase status env file")
