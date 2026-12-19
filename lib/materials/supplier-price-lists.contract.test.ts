@@ -1,3 +1,4 @@
+import { compatibleSupplierUnit, supplierEstimateUnit } from "../estimates/supplier-unit";
 import assert from "node:assert/strict";
 import { getEffectiveSupplierPrice, parseSupplierPriceCsv } from "./supplier-price-lists";
 
@@ -21,3 +22,12 @@ assert.ok(invalid.rows[1].errors.includes("Valid unit price is required"));
 assert.ok(invalid.rows.every((row) => row.errors.includes("Duplicate SKU in this file")));
 
 console.log("supplier price-list contract passed");
+
+for (const unit of ["SF", "sq. ft.", "ft²", "square_foot"]) assert.equal(supplierEstimateUnit(unit), "square_foot");
+for (const unit of ["LF", "Lin Ft", "linear foot"]) assert.equal(supplierEstimateUnit(unit), "linear_foot");
+assert.equal(supplierEstimateUnit("CY"), "cubic_yard");
+assert.equal(supplierEstimateUnit("EA"), "each");
+for (const unit of ["box", "m²", "sheet", ""]) assert.equal(supplierEstimateUnit(unit), undefined);
+assert.equal(compatibleSupplierUnit("EA", "square_foot", "Source annotation synthetic"), undefined);
+assert.equal(compatibleSupplierUnit("SF", "square_foot", "Source annotation synthetic"), "square_foot");
+assert.equal(compatibleSupplierUnit("LF", "each", ""), "linear_foot");
