@@ -1,0 +1,49 @@
+name: Blueprint estimate authenticated API
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/blueprint-estimate-auth.yml'
+      - 'scripts/estimates/blueprint-transfer.sql'
+      - 'scripts/estimates/estimate-auth*'
+      - 'supabase/migrations/*estimate*sql'
+      - 'supabase/migrations/*blueprint*sql'
+      - 'supabase/migrations/*role*sql'
+      - 'supabase/migrations/*multi_company*sql'
+      - 'supabase/migrations/*project_access*sql'
+      - 'supabase/migrations/*platform_customer*sql'
+permissions:
+  contents: read
+jobs:
+  auth-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SUPABASE_TELEMETRY_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start a new local-only Supabase stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bos-estimate-auth-local"
+          cd "$RUNNER_TEMP/bos-estimate-auth-local"
+          npx --yes supabase@2.79.0 --version
+          npx --yes supabase@2.79.0 init --help
+          npx --yes supabase@2.79.0 init
+          npx --yes supabase@2.79.0 start --help
+          npx --yes supabase@2.79.0 start
+          npx --yes supabase@2.79.0 status --help
+          umask 077
+          npx --yes supabase@2.79.0 status -o env > local-status.env
+      - name: Verify real local Auth sessions and linked pricing API
+        run: python3 scripts/estimates/estimate-auth-api.py "$RUNNER_TEMP/bos-estimate-auth-local/local-status.env"
+      - name: Stop disposable local stack
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/bos-estimate-auth-local" || exit 0
+          npx --yes supabase@2.79.0 stop --help
+          npx --yes supabase@2.79.0 stop --no-backup
+          rm -f local-status.env
