@@ -241,6 +241,20 @@ commit;""")
     print("PASS independent estimator Auth repricing and re-login persisted original source identity and totals",flush=True)
     print("PASS original creator immutable, foreign preparer denied, editor impersonation denied, profile privacy retained",flush=True)
 
+    # Direct PostgREST insertion must not attach a manual each-unit line to a calibrated area.
+    fresh, manual = str(uuid4()), str(uuid4())
+    stack.sql(f"""begin;
+insert into blueprint_annotations(id,company_id,project_id,blueprint_version_id,annotation_type,geometry,created_by)
+ select '{fresh}',company_id,project_id,blueprint_version_id,annotation_type,geometry,created_by from blueprint_annotations where id='{a}';
+insert into estimate_line_items(id,company_id,estimate_id,unit,quantity) values('{manual}','{c}','{e}','each',1);
+commit;""")
+    direct = {"company_id":c,"project_id":p,"blueprint_version_id":v,"annotation_id":fresh,
+              "target_type":"estimate_line_item","target_id":manual,"created_by":estimator["id"]}
+    stack.rest("POST","blueprint_operational_links",estimator["token"],direct,(400,403))
+    check(stack.rest("GET",f"blueprint_operational_links?target_id=eq.{manual}",estimator["token"])==[],"invalid direct link persisted")
+    print("PASS direct API rejects noncanonical blueprint link",flush=True)
+
+
 if __name__ == "__main__":
     check(len(sys.argv)==2,"provide local supabase status env file")
     run_test(LocalStack(local_config(sys.argv[1])))
