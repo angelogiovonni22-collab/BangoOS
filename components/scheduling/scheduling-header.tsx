@@ -67,12 +67,12 @@ export function SchedulingHeader({
   const workforceLabel = term("workforce", "Workforce");
 
   return (
-    <section className="rounded-[var(--radius-2xl)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-6 shadow-[var(--shadow-card)]">
+    <section className="bos-workspace-heading rounded-[var(--radius-2xl)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] shadow-[var(--shadow-card)]">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-[var(--color-text-primary)]">{title}</h1>
-            <p className="mt-2 text-base font-medium text-[var(--color-text-secondary)]">{summary}</p>
+            <h1 className="bos-workspace-title text-[var(--color-text-primary)]">{title}</h1>
+            <p className="bos-workspace-description text-[var(--color-text-secondary)]">{summary}</p>
 
             <div className="mt-4 flex flex-wrap gap-2 text-sm text-[var(--color-text-secondary)]">
               <p className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] px-3 py-1.5">
