@@ -89,25 +89,26 @@ export function Dialog({
       <OverlayBackdrop closeLabel={backdropLabel} onClick={closeOnBackdrop ? onClose : undefined} />
       <LayerManager layer="dialog">
         <div className={["fixed inset-0 flex items-center justify-center p-4 pointer-events-none", className || ""].filter(Boolean).join(" ")}>
-          <FadeIn durationMs={180} distancePx={4} className="w-full max-w-full">
+          <FadeIn durationMs={180} distancePx={4} className="w-full min-w-0 max-w-full">
             <div
               ref={panelRef}
               role="dialog"
+              data-bos-dialog="true"
               aria-modal="true"
               aria-label={ariaLabel}
               aria-labelledby={resolvedTitleId}
               aria-describedby={resolvedDescriptionId}
               tabIndex={-1}
               className={[
-                "pointer-events-auto mx-auto w-full rounded-[var(--radius-2xl)] border border-[var(--bos-border-default)] bg-white bg-[var(--bos-bg-workspace-card)] p-6 text-[var(--bos-text-primary)] shadow-[var(--shadow-large)]",
+                "pointer-events-auto mx-auto w-full rounded-[var(--radius-2xl)] border border-[var(--bos-border-default)] bg-white bg-[var(--bos-bg-workspace-card)] p-4 sm:p-6 text-[var(--bos-text-primary)] shadow-[var(--shadow-large)]",
                 panelClassName || "",
               ].filter(Boolean).join(" ")}
             >
               {title || description ? (
                 <ModalHeader title={title} description={description} titleId={resolvedTitleId} descriptionId={resolvedDescriptionId} />
               ) : null}
-              <div className={title || description ? "mt-5" : ""}>{children}</div>
-              {footer ? <ModalFooter className="mt-5">{footer}</ModalFooter> : null}
+              <div className={title || description ? "mt-5 empty:hidden" : "empty:hidden"}>{children}</div>
+              {footer ? <ModalFooter className="bos-dialog-actions mt-5">{footer}</ModalFooter> : null}
             </div>
           </FadeIn>
         </div>

@@ -277,3 +277,29 @@
     margin-block-end: var(--space-4);
   }
 }
+
+/* Keep the title, form and actions reachable on short or narrow screens. */
+[data-bos-dialog="true"] {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+[data-bos-dialog="true"] > .bos-dialog-actions > :is(button, a) {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-height-md, 2.5rem);
+  padding-block: 0.625rem;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  [data-bos-dialog="true"] > .bos-dialog-actions > :is(button, a) {
+    width: 100%;
+    min-height: var(--control-height-lg, 2.75rem);
+  }
+}
