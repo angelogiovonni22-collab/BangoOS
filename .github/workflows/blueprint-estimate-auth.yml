@@ -37,6 +37,8 @@ jobs:
           npx --yes supabase@2.79.0 status --help
           umask 077
           npx --yes supabase@2.79.0 status -o env > local-status.env
+          npx --yes supabase@2.79.0 migration new --help
+          npx --yes supabase@2.79.0 migration new guard_estimate_collaborator_references
       - name: Verify real local Auth sessions and linked pricing API
         run: python3 scripts/estimates/estimate-auth-api.py "$RUNNER_TEMP/bos-estimate-auth-local/local-status.env"
       - name: Stop disposable local stack
