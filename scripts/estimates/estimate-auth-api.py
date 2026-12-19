@@ -84,6 +84,7 @@ grant select on public.supplier_price_entries to authenticated;
             + grants + rls + "\n" + (HERE / "estimate-auth-policy-baseline.sql").read_text()
             + "\n\\ir ../../supabase/migrations/20261219171102_guard_estimate_write_roles.sql\n"
             + "\\ir ../../supabase/migrations/20261219201304_guard_estimate_collaborator_references.sql\n"
+            + "\\ir ../../supabase/migrations/20261219201700_guard_blueprint_estimate_link_insert.sql\n"
             + "commit;\nnotify pgrst, 'reload schema';\n")
 
 def local_config(status_file):
@@ -246,13 +247,23 @@ commit;""")
     stack.sql(f"""begin;
 insert into blueprint_annotations(id,company_id,project_id,blueprint_version_id,annotation_type,geometry,created_by)
  select '{fresh}',company_id,project_id,blueprint_version_id,annotation_type,geometry,created_by from blueprint_annotations where id='{a}';
-insert into estimate_line_items(id,company_id,estimate_id,unit,quantity) values('{manual}','{c}','{e}','each',1);
+insert into estimate_line_items(id,company_id,estimate_id,unit,quantity) values('{manual}','{c}','{e}','each',21.5278);
 commit;""")
     direct = {"company_id":c,"project_id":p,"blueprint_version_id":v,"annotation_id":fresh,
               "target_type":"estimate_line_item","target_id":manual,"created_by":estimator["id"]}
-    stack.rest("POST","blueprint_operational_links",estimator["token"],direct,(400,403))
+    def expect_measurement_error():
+        error = stack.rest("POST","blueprint_operational_links",estimator["token"],direct,(400,))
+        check(error.get("code") == "22023" and "calibrated quantity" in error.get("message",""),
+              "expected calibrated measurement rejection")
+    expect_measurement_error()
+    stack.sql(f"update estimate_line_items set unit='square_foot', quantity=1 where id='{manual}' and company_id='{c}';")
+    expect_measurement_error()
     check(stack.rest("GET",f"blueprint_operational_links?target_id=eq.{manual}",estimator["token"])==[],"invalid direct link persisted")
-    print("PASS direct API rejects noncanonical blueprint link",flush=True)
+    stack.sql(f"update estimate_line_items set quantity=21.5278 where id='{manual}' and company_id='{c}';")
+    linked = stack.rest("POST","blueprint_operational_links",estimator["token"],direct,(201,))
+    check(len(linked)==1 and linked[0]["annotation_id"]==fresh and linked[0]["target_id"]==manual,
+          "canonical direct link failed")
+    print("PASS direct link requires both canonical unit and quantity",flush=True)
 
 
 if __name__ == "__main__":
