@@ -30,6 +30,7 @@ $$;
 \ir ../../supabase/migrations/20261218160406_protect_blueprint_estimate_targets.sql
 \ir ../../supabase/migrations/20261218161838_preserve_estimate_line_identity.sql
 \ir ../../supabase/migrations/20261219015639_guard_blueprint_estimate_pricing.sql
+grant truncate on public.blueprint_operational_links, public.estimate_line_items to anon, authenticated;
 \ir blueprint-source-retention.sql
 create trigger qa after insert on public.blueprint_operational_links for each row execute function public.apply_blueprint_takeoff_classification_on_link();
 
@@ -102,6 +103,12 @@ if not exists(select 1 from public.estimate_line_items where id=manual and unit=
 -- RLS is simulated here; this asserts the database's own integrity guard even
 -- with DELETE/UPDATE privileges. Do not depend on application controls.
 set constraints blueprint_operational_links_estimate_line_company_fkey immediate;
+if has_table_privilege('authenticated','public.estimate_line_items','TRUNCATE')
+   or has_table_privilege('authenticated','public.blueprint_operational_links','TRUNCATE')
+   or has_table_privilege('anon','public.estimate_line_items','TRUNCATE')
+   or has_table_privilege('anon','public.blueprint_operational_links','TRUNCATE') then
+  raise exception 'browser-role truncate privilege remains';
+end if;
 begin
   delete from public.blueprint_operational_links where target_id=x;
   raise exception 'direct link delete bypass';
