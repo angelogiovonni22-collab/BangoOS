@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BOS_INTELLIGENCE_PRODUCTS } from "@/lib/billing/intelligence-usage";
-import { lineItemMoney } from "@/lib/estimates/calculations";
+import { formatUsd } from "@/lib/estimates/calculations";
 import type { EstimateLineItemDraft } from "@/lib/estimates/types";
 import {
   maxPhotoBytes,
   photoScope,
   reviewedLines,
+  photoPricing,
   type Review,
   type Scope,
 } from "@/lib/orion/photo-scope";
@@ -67,10 +68,8 @@ export function PhotoScope({
 
   if (!enabled) return null;
   const lines = reviewedLines(rows, margin);
-  const total = lines.reduce(
-    (sum, line) => sum + lineItemMoney(line).lineTotal,
-    0,
-  );
+  const pricing = photoPricing(lines);
+  const money = (amount: number) => formatUsd(amount, es ? "es-US" : "en-US");
   const update = (i: number, patch: Partial<Review>) =>
     setRows((current) =>
       current.map((row, index) => (i === index ? { ...row, ...patch } : row)),
@@ -312,16 +311,35 @@ export function PhotoScope({
                     }
                   />
                 </label>
-                <p aria-live="polite">
-                  {lines.length
-                    ? t("Selected subtotal", "Subtotal seleccionado") +
-                      " · $" +
-                      total.toFixed(2)
-                    : t(
-                        "Select a line, enter positive quantities and costs, and set a margin from 0 to 99.99%.",
-                        "Selecciona una partida, ingresa cantidades y costos positivos y un margen de 0 a 99,99 %.",
-                      )}
-                </p>
+                <div aria-live="polite">
+                  {lines.length ? (
+                    <>
+                      <dl className="grid gap-2 sm:grid-cols-2">
+                        {[
+                          [t("Labor cost", "Costo de mano de obra"), money(pricing.labor)],
+                          [t("Material cost", "Costo de materiales"), money(pricing.materials)],
+                          [t("Direct cost", "Costo directo"), money(pricing.directCost)],
+                          [t("Selected subtotal", "Subtotal seleccionado"), money(pricing.subtotal)],
+                          [t("Gross profit", "Utilidad bruta"), money(pricing.profit)],
+                          [t("Gross margin", "Margen bruto"), pricing.margin === null ? "—" : pricing.margin.toLocaleString(es ? "es-US" : "en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + "%"],
+                        ].map(([label, value]) => (
+                          <div key={label} className="min-w-0 rounded-md bg-slate-50 p-2">
+                            <dt className="text-sm text-slate-600">{label}</dt>
+                            <dd className="break-words font-semibold tabular-nums">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="mt-2 text-sm">
+                        {t("Selected lines only, before discounts, tax and fees.", "Solo partidas seleccionadas, antes de descuentos, impuestos y cargos.")}
+                      </p>
+                    </>
+                  ) : (
+                    <p>{t(
+                      "Select a line, enter positive quantities and costs, and set a margin from 0 to 99.99%.",
+                      "Selecciona una partida, ingresa cantidades y costos positivos y un margen de 0 a 99,99 %.",
+                    )}</p>
+                  )}
+                </div>
                 <Button
                   type="button"
                   disabled={!lines.length}

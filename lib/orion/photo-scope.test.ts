@@ -5,6 +5,7 @@ import {
   allowsScope,
   photoScope,
   reviewedLines,
+  photoPricing,
   type Review,
 } from "./photo-scope";
 
@@ -65,3 +66,14 @@ assert.equal(lines.length, 1);
 assert.equal(lines[0].markupPercent, "25.00");
 assert.equal(lineItemMoney(lines[0]).lineTotal, 25);
 assert.equal(lines[0].notes, "");
+
+const mixed = reviewedLines([
+  row,
+  { ...row, category: "labor", unit: "hour", quantity: "1.5", cost: "40" },
+  { ...row, selected: false, cost: "1000" },
+], "20");
+assert.deepEqual(photoPricing(mixed), {
+  labor: 60, materials: 20, directCost: 80, subtotal: 100, profit: 20, margin: 20,
+});
+assert.equal(photoPricing([]).margin, null);
+assert.equal(photoPricing(reviewedLines([{ ...row, quantity: "0.5", cost: "2.01" }], "0")).subtotal, 1.01);

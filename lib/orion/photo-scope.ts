@@ -1,3 +1,4 @@
+import { calculateEstimateTotals } from "@/lib/estimates/calculations";
 import { z } from "zod";
 import type { EstimateLineItemDraft } from "@/lib/estimates/types";
 import {
@@ -83,4 +84,23 @@ export function reviewedLines(
     markupPercent,
     notes: "",
   }));
+}
+
+export function photoPricing(lines: EstimateLineItemDraft[]) {
+  const totals = (lineItems: EstimateLineItemDraft[]) =>
+    calculateEstimateTotals({
+      lineItems, discountType: "none", discountValue: 0,
+      taxRatePercent: 0, additionalFee: 0,
+    });
+  const { directCostSubtotal, estimateSubtotal } = totals(lines);
+  const sales = Math.round(estimateSubtotal * 100);
+  const profit = sales - Math.round(directCostSubtotal * 100);
+  return {
+    labor: totals(lines.filter(line => line.category === "labor")).directCostSubtotal,
+    materials: totals(lines.filter(line => line.category === "materials")).directCostSubtotal,
+    directCost: directCostSubtotal,
+    subtotal: estimateSubtotal,
+    profit: profit / 100,
+    margin: sales ? (100 * profit) / sales : null,
+  };
 }
