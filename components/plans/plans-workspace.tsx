@@ -312,7 +312,7 @@ export function PlansWorkspace({ projectName, projectId, companyId, userId, init
       />
 
       <BlueprintProjectImpact companyId={companyId} projectId={projectId} />
-      <BlueprintTakeoffRegister companyId={companyId} projectId={projectId} />
+      {!loading && !loadError ? <BlueprintTakeoffRegister key={[companyId, projectId, reloadToken].join("/")} companyId={companyId} projectId={projectId} /> : null}
 
       <PlansToolbar
         searchTerm={searchTerm}

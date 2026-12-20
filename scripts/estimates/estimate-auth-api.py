@@ -2,6 +2,7 @@
 """Run real local Supabase Auth + PostgREST against a minimal BOS pricing schema.
 Never attach the harness to a remote project. The stack is disposable and fully synthetic.
 """
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import os
 from pathlib import Path
@@ -225,7 +226,15 @@ commit;""")
           and items[0]["quantity"]==21.5278 and items[0]["unit"]=="square_foot","linked price not persisted after sign-in")
     check(headers[0]["total_amount"]==516.67 and headers[0]["created_by"]==owner["id"]
           and headers[0]["prepared_by"]==owner["id"] and headers[0]["updated_by"]==estimator["id"],"header or protected creator/preparer changed")
-    check(stack.rest("GET",link_path,estimator["token"])[0]["id"]==links[0]["id"],"source identity changed")
+    persisted_links = stack.rest("GET",link_path,estimator["token"])
+    check(len(persisted_links) == 1 and persisted_links[0]["id"] == links[0]["id"]
+          and persisted_links[0]["annotation_id"] == a and persisted_links[0]["blueprint_version_id"] == v
+          and persisted_links[0]["project_id"] == p and persisted_links[0]["company_id"] == c,
+          "source revision or identity changed")
+    expected_total = (Decimal(str(items[0]["quantity"])) * Decimal(str(items[0]["unit_price"]))).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    check(items[0]["estimate_id"] == e and expected_total == Decimal(str(items[0]["line_total"]))
+          == Decimal(str(headers[0]["total_amount"])), "priced takeoff and estimate header disagree")
     check(stack.rows("profiles",estimator,owner["id"])==[],"profile privacy was expanded")
     for mutation in ({"created_by":estimator["id"],"updated_by":estimator["id"]},
                      {"created_by":None,"updated_by":estimator["id"]},
