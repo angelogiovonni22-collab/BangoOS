@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { reviewWeek } from "./weekly-payroll";
+const dates = { effective_date: "2026-01-01", expiration_date: null };
+const profile = { ...dates, id: "p", determination_number: "fixture" };
+const rate = {
+  ...dates,
+  id: "c",
+  classification_name: "Trade",
+  base_hourly_rate: 30,
+  fringe_hourly_rate: 5,
+  overtime_multiplier: 1.5,
+  apprentice_allowed: true,
+  active: true,
+};
+const worker = {
+  id: "w",
+  employee_id: "a",
+  trade_partner_assignment_id: null,
+  classification_id: "c",
+  effective_date: dates.effective_date,
+  end_date: null,
+  apprentice: false,
+  apprentice_program_name: null,
+  apprentice_registration_number: null,
+  apprentice_percentage: null,
+};
+const time = {
+  id: "t",
+  worker_assignment_id: "w",
+  work_date: "2026-01-02",
+  regular_hours: 40,
+  overtime_hours: 2,
+  doubletime_hours: 0,
+  actual_base_rate: 30,
+  actual_cash_fringe: 2,
+  actual_bona_fide_fringe: 3,
+  gross_wages: 1374,
+  source_time_entry_id: "s",
+};
+const paid = {
+  worker_assignment_id: "w",
+  classification_id: "c",
+  regular_hours: 40,
+  overtime_hours: 2,
+  gross_amount: 1374,
+  deductions_amount: 100,
+  net_wages: 1274,
+  compliance_status: "compliant",
+};
+const [ok] = reviewWeek(profile, [rate], [worker], [time], [paid]);
+assert.deepEqual(ok.flags, []);
+assert.equal(ok.shortfall, 0);
+const [bad] = reviewWeek(
+  profile,
+  [rate],
+  [worker],
+  [{ ...time, actual_base_rate: 28, doubletime_hours: 1 }],
+  [{ ...paid, net_wages: 0 }],
+);
+assert.equal(bad.shortfall, 90);
+for (const flag of [
+  "rate_review",
+  "net_pay",
+  "verify_premium_hours",
+  "reconcile_correction",
+])
+  assert.ok(bad.flags.includes(flag));
+const [apprentice] = reviewWeek(
+  profile,
+  [rate],
+  [
+    {
+      ...worker,
+      apprentice: true,
+      trade_partner_assignment_id: "sub",
+      employee_id: null,
+    },
+  ],
+  [time],
+  [],
+);
+assert.equal(apprentice.shortfall, null);
+assert.ok(
+  apprentice.flags.includes("apprentice_evidence") &&
+    apprentice.flags.includes("verify_subcontractor_payroll"),
+);
+assert.ok(
+  reviewWeek(
+    { ...profile, expiration_date: "2026-01-01" },
+    [rate],
+    [worker],
+    [time],
+    [paid],
+  )[0].flags.includes("dates"),
+);
+assert.ok(
+  reviewWeek(profile, [], [worker], [time], [paid])[0].flags.includes(
+    "classification",
+  ),
+);
+assert.ok(
+  reviewWeek(profile, [rate], [worker], [time, time], [paid])[0].flags.includes(
+    "duplicate_time",
+  ),
+);
