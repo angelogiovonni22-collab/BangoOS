@@ -28,3 +28,11 @@ assert.equal(summarizeRoomPlan(roomPlan).wallCount, 1);
 assert(validateRealityCaptureInput({ projectId:"", captureType:"roomplan", sourcePlatform:"ios", roomPlan:null }).length >= 2);
 
 console.log("Reality Engine capture contract passed");
+
+import { compareScans } from "./capture";
+const before = {id:"first",captured_at:"2026-01-01",blueprint_version_id:"A",spatial_summary:summarizeRoomPlan(roomPlan)};
+const after = {id:"next",captured_at:"2026-01-02",blueprint_version_id:"A",spatial_summary:summarizeRoomPlan({...roomPlan,walls:[],doors:roomPlan.walls})};
+assert.deepEqual(compareScans(before,after)?.map(row=>row.delta),[-1,1,0,0]);
+assert.equal(compareScans(after,before),null);
+assert.equal(compareScans(before,{...after,blueprint_version_id:"B"}),null);
+assert.equal(compareScans(before,{...after,spatial_summary:{}}),null);
