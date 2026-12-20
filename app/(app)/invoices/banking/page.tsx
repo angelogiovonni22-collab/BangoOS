@@ -1,5 +1,6 @@
 "use client";
 
+import { ReserveScenario } from "@/components/banking/reserve-scenario";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader, getButtonClassName } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
@@ -36,7 +37,7 @@ export default function BankingPage() {
 
   const load = useCallback(async () => {
     if (!supabase) { setError(c.connectError); setLoading(false); return; }
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setWorkspace(null);
     const context = await resolveWorkspaceContext(supabase);
     if (!context.context) { setError(context.errorMessage || c.workspaceError); setLoading(false); return; }
     setCompanyId(context.context.companyId);
@@ -73,6 +74,7 @@ export default function BankingPage() {
         <section className={card}><h2 className="text-lg font-semibold">{c.bankAccounts}</h2><p className="text-sm text-[var(--bos-text-secondary)]">{c.accountsHelp}</p><div className="mt-4 space-y-3">{workspace.accounts.length ? workspace.accounts.map(account => <div key={account.id} className="rounded-xl border border-[var(--bos-border-subtle)] p-4"><div className="flex items-start justify-between gap-4"><div><p className="font-semibold">{account.name}{account.mask ? ` •••• ${account.mask}` : ""}</p><p className="text-sm capitalize text-[var(--bos-text-secondary)]">{account.accountType} · {account.status}</p></div><div className="text-right"><p className="font-semibold">{money.format(account.currentBalance ?? 0)}</p><p className="text-xs text-[var(--bos-text-muted)]">{c.currentBalance}</p></div></div></div>) : <div className="rounded-xl border border-dashed border-[var(--bos-border-default)] p-5 text-sm text-[var(--bos-text-secondary)]">{c.none}</div>}</div></section>
         <section className={card}><h2 className="text-lg font-semibold">{c.queue}</h2><p className="text-sm text-[var(--bos-text-secondary)]">{c.queueHelp}</p><div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--bos-border-subtle)] text-left text-xs uppercase tracking-wide text-[var(--bos-text-muted)]"><th className="py-2 pr-3">{c.date}</th><th className="py-2 pr-3">{c.descriptionCol}</th><th className="py-2 pr-3">{c.amount}</th><th className="py-2">{c.status}</th></tr></thead><tbody>{workspace.transactions.slice(0,12).map(tx => <tr key={tx.id} className="border-b border-[var(--bos-border-subtle)]"><td className="py-3 pr-3">{tx.transactionDate}</td><td className="py-3 pr-3"><p className="font-medium">{tx.merchantName || tx.description}</p>{tx.merchantName ? <p className="text-xs text-[var(--bos-text-muted)]">{tx.description}</p> : null}</td><td className="py-3 pr-3 font-medium">{tx.direction === "debit" ? "−" : "+"}{money.format(tx.amount)}</td><td className="py-3 capitalize">{tx.reconciliationStatus}</td></tr>)}{!workspace.transactions.length ? <tr><td colSpan={4} className="py-8 text-center text-[var(--bos-text-secondary)]">{c.noTx}</td></tr> : null}</tbody></table></div></section>
       </div>
+      <section className={card}><ReserveScenario key={companyId} forecast={workspace.forecast} money={money} es={es}/></section>
       <section className={card}><h2 className="text-lg font-semibold">{c.forecast}</h2><p className="text-sm text-[var(--bos-text-secondary)]">{c.forecastHelp}</p><div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--bos-border-subtle)] text-left text-xs uppercase tracking-wide text-[var(--bos-text-muted)]"><th className="py-2 pr-3">{c.date}</th><th className="py-2 pr-3">{c.inflows}</th><th className="py-2 pr-3">{c.outflows}</th><th className="py-2 pr-3">{c.net}</th><th className="py-2">{c.projected}</th></tr></thead><tbody>{forecast.map(day => <tr key={day.date} className="border-b border-[var(--bos-border-subtle)]"><td className="py-3 pr-3">{day.date}</td><td className="py-3 pr-3">{money.format(day.inflow)}</td><td className="py-3 pr-3">{money.format(day.outflow)}</td><td className="py-3 pr-3">{money.format(day.net)}</td><td className="py-3 font-semibold">{money.format(day.projectedBalance)}</td></tr>)}</tbody></table></div></section>
     </> : null}
   </div>;

@@ -1,3 +1,4 @@
+import { readAllSupabaseRows } from "../supabase/pagination";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type BankingAccount = { id:string; name:string; mask:string|null; accountType:string; currentBalance:number|null; availableBalance:number|null; status:string; balanceAsOf:string|null };
@@ -36,7 +37,16 @@ export function scoreReconciliationCandidate(transaction:{transactionDate:string
 
 export async function ingestBankTransactions(params:{supabase:SupabaseClient;companyId:string;bankAccountId:string;provider:string;transactions:ProviderBankTransaction[]}){
   if(!params.transactions.length) return { inserted:0, error:null as string|null };
-  const rows=params.transactions.map(tx=>({company_id:params.companyId,bank_account_id:params.bankAccountId,provider:params.provider,provider_transaction_id:tx.providerTransactionId,transaction_date:tx.transactionDate,posted_at:tx.postedAt??null,amount:Math.abs(tx.amount),direction:tx.direction,merchant_name:tx.merchantName??null,description:tx.description,category:tx.category??null,pending:Boolean(tx.pending),raw_metadata:tx.rawMetadata??{}}));
+  const unique = new Map<string,ProviderBankTransaction>();
+  for(const tx of params.transactions){
+    const id=tx.providerTransactionId.trim();
+    const prior=unique.get(id);
+    if(!id||!Number.isFinite(tx.amount)||(prior && (prior.amount!==tx.amount||prior.direction!==tx.direction||prior.transactionDate!==tx.transactionDate||Boolean(prior.pending)!==Boolean(tx.pending)))) {
+      return {inserted:0,error:"Missing or conflicting bank transaction reference. Review the import."};
+    }
+    unique.set(id,{...tx,providerTransactionId:id});
+  }
+  const rows=[...unique.values()].map(tx=>({company_id:params.companyId,bank_account_id:params.bankAccountId,provider:params.provider,provider_transaction_id:tx.providerTransactionId,transaction_date:tx.transactionDate,posted_at:tx.postedAt??null,amount:Math.abs(tx.amount),direction:tx.direction,merchant_name:tx.merchantName??null,description:tx.description,category:tx.category??null,pending:Boolean(tx.pending),raw_metadata:tx.rawMetadata??{}}));
   const result=await params.supabase.from("bank_transactions").upsert(rows,{onConflict:"company_id,provider,provider_transaction_id",ignoreDuplicates:false}).select("id");
   return { inserted:result.data?.length??0,error:result.error?.message??null };
 }
@@ -66,11 +76,11 @@ export async function confirmReconciliationMatch(supabase:SupabaseClient,company
 export async function loadBankingWorkspace(supabase:SupabaseClient,companyId:string,days=60):Promise<{data:BankingWorkspace|null;error:string|null}>{
   const today=new Date(); const start=today.toISOString().slice(0,10); const end=new Date(today.getTime()+(days-1)*86_400_000).toISOString().slice(0,10);
   const [accountsResult,transactionsResult,invoicesResult,billsResult,adjustmentsResult]=await Promise.all([
-    supabase.from("bank_accounts").select("id,name,mask,account_type,current_balance,available_balance,status,balance_as_of,include_in_cash_forecast").eq("company_id",companyId).order("name"),
+    readAllSupabaseRows((from,to)=>supabase.from("bank_accounts").select("id,name,mask,account_type,current_balance,available_balance,status,balance_as_of,include_in_cash_forecast").eq("company_id",companyId).order("name").order("id").range(from,to)),
     supabase.from("bank_transactions").select("id,bank_account_id,transaction_date,amount,direction,merchant_name,description,reconciliation_status").eq("company_id",companyId).order("transaction_date",{ascending:false}).limit(200),
-    supabase.from("invoices").select("due_date,total_amount,amount_paid,status").eq("company_id",companyId).is("archived_at",null).gte("due_date",start).lte("due_date",end),
-    supabase.from("vendor_bills").select("due_date,balance_due,status").eq("company_id",companyId).gte("due_date",start).lte("due_date",end),
-    supabase.from("cash_flow_forecast_adjustments").select("forecast_date,direction,amount,confidence,status").eq("company_id",companyId).eq("status","active").gte("forecast_date",start).lte("forecast_date",end),
+    readAllSupabaseRows((from,to)=>supabase.from("invoices").select("due_date,total_amount,amount_paid,status").eq("company_id",companyId).is("archived_at",null).gte("due_date",start).lte("due_date",end).order("id").range(from,to)),
+    readAllSupabaseRows((from,to)=>supabase.from("vendor_bills").select("due_date,balance_due,status").eq("company_id",companyId).gte("due_date",start).lte("due_date",end).order("id").range(from,to)),
+    readAllSupabaseRows((from,to)=>supabase.from("cash_flow_forecast_adjustments").select("forecast_date,direction,amount,confidence,status").eq("company_id",companyId).eq("status","active").gte("forecast_date",start).lte("forecast_date",end).order("id").range(from,to)),
   ]);
   const error=accountsResult.error||transactionsResult.error||invoicesResult.error||billsResult.error||adjustmentsResult.error; if(error) return {data:null,error:error.message};
   const accounts:BankingAccount[]=(accountsResult.data??[]).map(row=>({id:row.id,name:row.name,mask:row.mask,accountType:row.account_type,currentBalance:row.current_balance==null?null:Number(row.current_balance),availableBalance:row.available_balance==null?null:Number(row.available_balance),status:row.status,balanceAsOf:row.balance_as_of}));
@@ -80,6 +90,6 @@ export async function loadBankingWorkspace(supabase:SupabaseClient,companyId:str
   for(const row of invoicesResult.data??[]){if(!["paid","void","draft"].includes(row.status))add(row.due_date,"inflow",Math.max(Number(row.total_amount||0)-Number(row.amount_paid||0),0));}
   for(const row of billsResult.data??[]){if(!["paid","void"].includes(row.status))add(row.due_date,"outflow",Math.max(Number(row.balance_due||0),0));}
   for(const row of adjustmentsResult.data??[]){add(row.forecast_date,row.direction as "inflow"|"outflow",Number(row.amount||0)*Number(row.confidence??1));}
-  const forecast:CashFlowDay[]=[]; for(let i=0;i<days;i++){const date=new Date(today.getFullYear(),today.getMonth(),today.getDate()+i).toISOString().slice(0,10);const flow=flows.get(date)??{inflow:0,outflow:0};const net=flow.inflow-flow.outflow;projectedBalance+=net;forecast.push({date,inflow:flow.inflow,outflow:flow.outflow,net,projectedBalance});}
+  const forecast:CashFlowDay[]=[]; for(let i=0;i<days;i++){const date=new Date(today.getTime()+i*86_400_000).toISOString().slice(0,10);const flow=flows.get(date)??{inflow:0,outflow:0};const net=flow.inflow-flow.outflow;projectedBalance+=net;forecast.push({date,inflow:flow.inflow,outflow:flow.outflow,net,projectedBalance});}
   return {data:{accounts,transactions,unmatchedCount:transactions.filter(row=>row.reconciliationStatus!=="matched"&&row.reconciliationStatus!=="excluded").length,matchedCount:transactions.filter(row=>row.reconciliationStatus==="matched").length,cashBalance,forecast},error:null};
 }
