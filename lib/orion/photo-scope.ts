@@ -1,6 +1,9 @@
 import { calculateEstimateTotals } from "@/lib/estimates/calculations";
 import { z } from "zod";
-import type { EstimateLineItemDraft } from "@/lib/estimates/types";
+import type {
+  EstimateSupplierPriceOption,
+  EstimateLineItemDraft,
+} from "@/lib/estimates/types";
 import {
   canUseOrion,
   hasBosPermission,
@@ -44,6 +47,8 @@ export const photoScope = z.strictObject({
 });
 export type Scope = z.infer<typeof photoScope>;
 export type Review = Scope["items"][number] & {
+  supplier?: EstimateSupplierPriceOption;
+  suggested?: boolean;
   selected: boolean;
   quantity: string;
   cost: string;
@@ -75,7 +80,19 @@ export function reviewedLines(
   return selected.map((row, sortOrder) => ({
     id: "photo-" + sortOrder,
     sortOrder,
-    itemCode: "",
+    itemCode: row.supplier?.supplierSku ?? "",
+    ...(row.supplier
+      ? {
+          materialId: row.supplier.materialId ?? "",
+          supplierPriceEntryId: row.supplier.id,
+          supplierVendorId: row.supplier.vendorId,
+          supplierName: row.supplier.vendorName,
+          costSource: row.supplier.sourceFilename,
+          costVerifiedOn: row.supplier.verifiedOn,
+          supplierUnitCostSnapshot: String(row.supplier.effectiveUnitCost),
+          costOverride: Number(row.cost) !== row.supplier.effectiveUnitCost,
+        }
+      : {}),
     category: row.category,
     description: row.description.trim(),
     quantity: row.quantity,
@@ -89,15 +106,20 @@ export function reviewedLines(
 export function photoPricing(lines: EstimateLineItemDraft[]) {
   const totals = (lineItems: EstimateLineItemDraft[]) =>
     calculateEstimateTotals({
-      lineItems, discountType: "none", discountValue: 0,
-      taxRatePercent: 0, additionalFee: 0,
+      lineItems,
+      discountType: "none",
+      discountValue: 0,
+      taxRatePercent: 0,
+      additionalFee: 0,
     });
   const { directCostSubtotal, estimateSubtotal } = totals(lines);
   const sales = Math.round(estimateSubtotal * 100);
   const profit = sales - Math.round(directCostSubtotal * 100);
   return {
-    labor: totals(lines.filter(line => line.category === "labor")).directCostSubtotal,
-    materials: totals(lines.filter(line => line.category === "materials")).directCostSubtotal,
+    labor: totals(lines.filter((line) => line.category === "labor"))
+      .directCostSubtotal,
+    materials: totals(lines.filter((line) => line.category === "materials"))
+      .directCostSubtotal,
     directCost: directCostSubtotal,
     subtotal: estimateSubtotal,
     profit: profit / 100,

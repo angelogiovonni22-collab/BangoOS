@@ -67,13 +67,126 @@ assert.equal(lines[0].markupPercent, "25.00");
 assert.equal(lineItemMoney(lines[0]).lineTotal, 25);
 assert.equal(lines[0].notes, "");
 
-const mixed = reviewedLines([
-  row,
-  { ...row, category: "labor", unit: "hour", quantity: "1.5", cost: "40" },
-  { ...row, selected: false, cost: "1000" },
-], "20");
+const mixed = reviewedLines(
+  [
+    row,
+    { ...row, category: "labor", unit: "hour", quantity: "1.5", cost: "40" },
+    { ...row, selected: false, cost: "1000" },
+  ],
+  "20",
+);
 assert.deepEqual(photoPricing(mixed), {
-  labor: 60, materials: 20, directCost: 80, subtotal: 100, profit: 20, margin: 20,
+  labor: 60,
+  materials: 20,
+  directCost: 80,
+  subtotal: 100,
+  profit: 20,
+  margin: 20,
 });
 assert.equal(photoPricing([]).margin, null);
-assert.equal(photoPricing(reviewedLines([{ ...row, quantity: "0.5", cost: "2.01" }], "0")).subtotal, 1.01);
+assert.equal(
+  photoPricing(reviewedLines([{ ...row, quantity: "0.5", cost: "2.01" }], "0"))
+    .subtotal,
+  1.01,
+);
+
+import { suggestRate } from "./photo-rates";
+const today = "2026-12-20";
+const price = {
+  id: "entry",
+  materialId: "tile",
+  vendorId: "v",
+  vendorName: "Shop",
+  supplierSku: "T1",
+  description: "Tile",
+  unitOfMeasure: "EA",
+  effectiveUnitCost: 8.25,
+  verifiedOn: today,
+  effectiveOn: today,
+  sourceFilename: "list.csv",
+  availability: "In Stock",
+};
+const match = suggestRate(row, [price], [], today);
+assert.equal(match?.cost, 8.25);
+for (const change of [
+  { availability: "Out of stock" },
+  { verifiedOn: "2026-10-01" },
+  { effectiveOn: "2027-01-01" },
+  { unitOfMeasure: "sqft" },
+  { effectiveUnitCost: 0 },
+  { description: "Grout" },
+])
+  assert.equal(suggestRate(row, [{ ...price, ...change }], [], today), null);
+assert.equal(
+  suggestRate(row, [price, { ...price, id: "other" }], [], today),
+  null,
+);
+const override = reviewedLines(
+  [{ ...row, supplier: match?.supplier, cost: "9" }],
+  "20",
+)[0];
+assert.equal(override.supplierPriceEntryId, "entry");
+assert.equal(override.supplierUnitCostSnapshot, "8.25");
+assert.equal(override.costOverride, true);
+const work = { ...row, category: "labor" as const, unit: "hour" as const };
+const rate = {
+  description: row.description,
+  unit: "hr",
+  cost: 52,
+  date: today,
+};
+assert.equal(
+  suggestRate(
+    work,
+    [price],
+    [rate, { ...rate, cost: 50, date: "2026-12-19" }],
+    today,
+  )?.cost,
+  52,
+);
+for (const other of [
+  [rate, { ...rate, cost: 53 }],
+  [{ ...rate, date: "2025-01-01" }],
+  [{ ...rate, unit: "each" }],
+  [],
+])
+  assert.equal(suggestRate(work, [price], other, today), null);
+
+import { createClient } from "@supabase/supabase-js";
+import { approvedLabor } from "./photo-rates";
+async function verifyHistory() {
+  let denied = false;
+  const db = createClient("https://fixture.invalid", "fixture", {
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        const q = url.searchParams;
+        assert.equal(q.get("company_id"), "eq.company");
+        if (url.pathname.endsWith("/estimates")) {
+          assert.equal(q.get("status"), "eq.approved");
+          assert.equal(q.get("archived_at"), "is.null");
+          return Response.json([{ id: "one", issue_date: today }]);
+        }
+        assert.equal(q.get("category"), "eq.labor");
+        assert.equal(q.get("estimate_id"), "in.(one)");
+        return denied
+          ? Response.json({ message: "denied" }, { status: 403 })
+          : Response.json([
+              {
+                estimate_id: "one",
+                description: row.description,
+                unit: "hr",
+                unit_cost: "52.00",
+              },
+            ]);
+      },
+    },
+  });
+  assert.deepEqual(await approvedLabor(db, "company"), [rate]);
+  denied = true;
+  assert.deepEqual(await approvedLabor(db, "company"), []);
+}
+void verifyHistory().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

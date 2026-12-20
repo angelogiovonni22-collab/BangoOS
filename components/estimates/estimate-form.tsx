@@ -18,6 +18,7 @@ import { EMPTY_ESTIMATE_PROSPECT, loadEstimateProspect, removeEstimateProspect, 
 import type { EstimateFormMode } from "@/components/estimates/types";
 import type { EstimateFormErrors, EstimateFormValues, EstimateLineItemDraft, EstimateSupplierPriceOption } from "@/lib/estimates/types";
 import { validateEstimateForm } from "@/lib/estimates/validation";
+import { approvedLabor } from "@/lib/orion/photo-rates";
 import { createClient } from "@/lib/supabase/client";
 import { resolveWorkspaceContext } from "@/lib/supabase/workspace";
 import { useI18n } from "@/lib/i18n/provider";
@@ -202,6 +203,7 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
           description: entry.product_description,
           unitOfMeasure: entry.unit_of_measure,
           effectiveUnitCost: entry.contractor_price ?? entry.unit_price,
+          effectiveOn: listMap[entry.price_list_id].effective_on,
           verifiedOn: listMap[entry.price_list_id].verified_on,
           sourceFilename: listMap[entry.price_list_id].source_filename,
           availability: entry.availability,
@@ -477,6 +479,7 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
 
       {companyId && values.status === "draft" && (
         <PhotoScope key={[companyId, userId, values.projectId, values.customerId, locale].join("/")}
+          prices={supplierPrices} loadLabor={() => supabase ? approvedLabor(supabase, companyId) : Promise.resolve([])}
           companyId={companyId} es={locale === "es"} saving={isSaving} apply={(lines) => {
             const additions = lines.map(line => ({ ...line, id: "photo-" + crypto.randomUUID() }));
             setLineItems(current => {
