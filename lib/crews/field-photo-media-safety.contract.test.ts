@@ -8,9 +8,12 @@ assert.match(capture,/next\.type\.startsWith\("image\/"\)/);
 assert.match(capture,/next\.size > MAX_PHOTO_BYTES/);
 assert.match(capture,/finally \{/);
 assert.match(capture,/inputRef\.current\.value = ""/);
-assert.match(capture,/storage\.from\(BUCKET\)\.remove\(\[path\]\)/);
-assert.match(workspace,/photos: \[\.\.\.current\.photos, photo\.fileName\]/);
-assert.match(workspace,/photoIndex !== index/);
+// An uncertain upload must remain recoverable without overwriting a stored photo.
+assert.match(capture,/await uploadFieldPhoto/);
+assert.match(capture,/upsert: false/);
+assert.doesNotMatch(capture,/storage.*\.remove\(/);
+assert.ok(workspace.includes("appendReportPhoto(reportDraftLatestRef.current, photo)"));
+assert.ok(workspace.includes("removeReportPhoto(current, index)"));
 assert.match(workspace,/aria-label=\{`Remove \$\{photo\}`\}/);
 
 console.log("Field photo media safety contract checks passed.");

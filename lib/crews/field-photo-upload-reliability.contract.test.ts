@@ -8,6 +8,7 @@ assert.match(source, /uploadInFlightRef = useRef\(false\)/);
 assert.match(source, /uploadInFlightRef\.current\) return/);
 assert.match(source, /uploadInFlightRef\.current = true/);
 assert.match(source, /uploadInFlightRef\.current = false/);
-assert.match(workspace, /<FieldPhotoCapture key=\{selectedCrewAssignments\[0\]\?\.projectId \|\| "unassigned"\}/);
+assert.ok(workspace.includes('<FieldPhotoCapture key={`${selectedCrewAssignments[0]?.projectId || "unassigned"}:${reportDraftKey}`} draftKey={reportDraftKey}'));
+
 
 console.log("Field photo upload reliability contract checks passed.");

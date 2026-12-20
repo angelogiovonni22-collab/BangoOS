@@ -6,7 +6,7 @@ const root=process.cwd(),layout=readFileSync(resolve(root,"app/layout.tsx"),"utf
 assert.match(layout,/manifest: "\/manifest\.webmanifest"/);
 assert.match(layout,/appleWebApp: \{ capable: true/);
 assert.match(layout,/viewportFit: "cover"/);
-assert.match(manifest,/start_url: "\/crews\/field"/);
+assert.match(manifest,/start_url: "\/app-entry"/);
 assert.match(manifest,/display: "standalone"/);
 assert.match(manifest,/purpose: "any"/);
 assert.match(manifest,/purpose: "maskable"/);
