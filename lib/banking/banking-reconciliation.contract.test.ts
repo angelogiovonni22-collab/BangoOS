@@ -53,3 +53,34 @@ async function verifyReplay(){
  assert.ok((await ingestBankTransactions({...params,transactions:[tx,{...tx,amount:13}]})).error);
 }
 void verifyReplay().catch(e=>{console.error(e);process.exitCode=1});
+
+import { createClient } from "@supabase/supabase-js";
+import { loadBankingWorkspace } from "./service";
+
+async function verifyDailyRounding() {
+  const db = createClient("https://fixture.invalid", "fixture", {
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        assert.equal(url.searchParams.get("company_id"), "eq.tenant");
+        if (!url.pathname.endsWith("/cash_flow_forecast_adjustments")) return Response.json([]);
+        const forecast_date = url.searchParams.get("forecast_date")!.slice(4);
+        return Response.json([
+          { forecast_date, direction: "inflow", amount: 2.01, confidence: 0.5 },
+          ...[1, 2].map(() => ({ forecast_date, direction: "outflow", amount: 0.01, confidence: 0.5 })),
+        ]);
+      },
+    },
+  });
+  const { data, error } = await loadBankingWorkspace(db, "tenant", 2);
+  assert.equal(error, null);
+  const [first, second] = data!.forecast;
+  assert.equal(first.inflow, 1.01);
+  assert.equal(first.outflow, 0.01);
+  assert.equal(first.net, 1);
+  assert.equal(second.projectedBalance, 1);
+  const scenario = reserveScenario(data!.forecast, "1", "100", "0")!;
+  assert.equal(scenario.firstShortfall, undefined);
+  assert.equal(forecastCsv(scenario).split("\r\n")[1], first.date + ",1.01,0.01,1.00,1.00,0.00");
+}
+void verifyDailyRounding().catch(e => { console.error(e); process.exitCode = 1; });

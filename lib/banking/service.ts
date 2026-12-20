@@ -85,11 +85,42 @@ export async function loadBankingWorkspace(supabase:SupabaseClient,companyId:str
   const error=accountsResult.error||transactionsResult.error||invoicesResult.error||billsResult.error||adjustmentsResult.error; if(error) return {data:null,error:error.message};
   const accounts:BankingAccount[]=(accountsResult.data??[]).map(row=>({id:row.id,name:row.name,mask:row.mask,accountType:row.account_type,currentBalance:row.current_balance==null?null:Number(row.current_balance),availableBalance:row.available_balance==null?null:Number(row.available_balance),status:row.status,balanceAsOf:row.balance_as_of}));
   const transactions:BankingTransaction[]=(transactionsResult.data??[]).map(row=>({id:row.id,bankAccountId:row.bank_account_id,transactionDate:row.transaction_date,amount:Number(row.amount||0),direction:row.direction as "credit"|"debit",merchantName:row.merchant_name,description:row.description,reconciliationStatus:row.reconciliation_status}));
-  let projectedBalance=(accountsResult.data??[]).filter(row=>row.include_in_cash_forecast&&row.status==="active").reduce((sum,row)=>sum+Number(row.current_balance||0),0); const cashBalance=projectedBalance;
-  const flows=new Map<string,{inflow:number;outflow:number}>(); const add=(date:string|undefined|null,key:"inflow"|"outflow",amount:number)=>{if(!date||date<start||date>end||amount<=0)return;const item=flows.get(date)??{inflow:0,outflow:0};item[key]+=amount;flows.set(date,item);};
-  for(const row of invoicesResult.data??[]){if(!["paid","void","draft"].includes(row.status))add(row.due_date,"inflow",Math.max(Number(row.total_amount||0)-Number(row.amount_paid||0),0));}
-  for(const row of billsResult.data??[]){if(!["paid","void"].includes(row.status))add(row.due_date,"outflow",Math.max(Number(row.balance_due||0),0));}
-  for(const row of adjustmentsResult.data??[]){add(row.forecast_date,row.direction as "inflow"|"outflow",Number(row.amount||0)*Number(row.confidence??1));}
-  const forecast:CashFlowDay[]=[]; for(let i=0;i<days;i++){const date=new Date(today.getTime()+i*86_400_000).toISOString().slice(0,10);const flow=flows.get(date)??{inflow:0,outflow:0};const net=flow.inflow-flow.outflow;projectedBalance+=net;forecast.push({date,inflow:flow.inflow,outflow:flow.outflow,net,projectedBalance});}
+  const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100);
+  let balance = (accountsResult.data ?? [])
+    .filter(row => row.include_in_cash_forecast && row.status === "active")
+    .reduce((sum, row) => sum + cents(row.current_balance), 0);
+  const cashBalance = balance / 100;
+
+  // Confidence has four decimal places. Accumulate weighted cents exactly,
+  // then round each day's inflows and outflows once for both the forecast and CSV.
+  const scale = BigInt(10000);
+  const rounded = (value: bigint) => Number((value + BigInt(5000)) / scale);
+  const flows = new Map<string, { inflow: bigint; outflow: bigint }>();
+  const add = (date: string | undefined | null, key: "inflow" | "outflow", amountCents: number, confidence = 1) => {
+    if (!date || date < start || date > end || amountCents <= 0) return;
+    const item = flows.get(date) ?? { inflow: BigInt(0), outflow: BigInt(0) };
+    item[key] += BigInt(amountCents) * BigInt(Math.round(confidence * 10000));
+    flows.set(date, item);
+  };
+  for (const row of invoicesResult.data ?? []) {
+    if (!["paid", "void", "draft"].includes(row.status))
+      add(row.due_date, "inflow", cents(row.total_amount) - cents(row.amount_paid));
+  }
+  for (const row of billsResult.data ?? []) {
+    if (!["paid", "void"].includes(row.status)) add(row.due_date, "outflow", cents(row.balance_due));
+  }
+  for (const row of adjustmentsResult.data ?? []) {
+    add(row.forecast_date, row.direction, cents(row.amount), Number(row.confidence ?? 1));
+  }
+  const forecast: CashFlowDay[] = [];
+  for (let i = 0; i < days; i++) {
+    const date = new Date(today.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+    const flow = flows.get(date);
+    const inflow = flow ? rounded(flow.inflow) : 0;
+    const outflow = flow ? rounded(flow.outflow) : 0;
+    const net = inflow - outflow;
+    balance += net;
+    forecast.push({ date, inflow: inflow / 100, outflow: outflow / 100, net: net / 100, projectedBalance: balance / 100 });
+  }
   return {data:{accounts,transactions,unmatchedCount:transactions.filter(row=>row.reconciliationStatus!=="matched"&&row.reconciliationStatus!=="excluded").length,matchedCount:transactions.filter(row=>row.reconciliationStatus==="matched").length,cashBalance,forecast},error:null};
 }
