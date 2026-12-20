@@ -88,7 +88,7 @@ export function BlueprintTakeoffRegister({
 
   return (
     <section
-      aria-label="Blueprint takeoff register"
+      aria-label={es ? "Registro de mediciones" : "Blueprint takeoff register"}
       data-orion-region="blueprint-takeoff-register"
       className="grid gap-3 sm:grid-cols-3"
     >
@@ -102,10 +102,9 @@ export function BlueprintTakeoffRegister({
           role="status"
           className="col-span-full rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
         >
-          {summary.previousLinks}{" "}
           {es
-            ? "vínculos a revisiones anteriores excluidos. Revisa los presupuestos antes de agregar nuevas mediciones."
-            : "estimate links to earlier revisions excluded. Review existing estimates before adding new takeoffs."}
+            ? `Vínculos a revisiones anteriores excluidos del cálculo · ${summary.previousLinks}. Revisa los presupuestos antes de agregar nuevas mediciones.`
+            : `Estimate links to earlier revisions excluded from totals · ${summary.previousLinks}. Review existing estimates before adding new takeoffs.`}
         </p>
       ) : null}
       {summary.unverified > 0 ? (
@@ -113,10 +112,9 @@ export function BlueprintTakeoffRegister({
           role="status"
           className="col-span-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
         >
-          {summary.unverified}{" "}
           {es
-            ? "mediciones sin verificar excluidas. Vuelve a calibrarlas y dibujarlas."
-            : "unverified takeoffs excluded. Recalibrate and redraw them before use."}
+            ? `Mediciones sin verificar excluidas · ${summary.unverified}. Vuelve a calibrarlas y dibujarlas.`
+            : `Unverified takeoffs excluded · ${summary.unverified}. Recalibrate and redraw them before use.`}
         </p>
       ) : null}
       {cards.map((card) => (
