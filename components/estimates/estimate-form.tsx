@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, ErrorState, PageHeader, SkeletonLoader } from "@/components/ui";
 import { EstimateCustomerProjectSection } from "@/components/estimates/estimate-customer-project-section";
 import { EstimateInformationSection } from "@/components/estimates/estimate-information-section";
+import { PhotoScope } from "./photo-scope";
 import { EstimateLineItemsSection } from "@/components/estimates/estimate-line-items";
 import { EstimateNotesTermsSection } from "@/components/estimates/estimate-notes-terms";
 import { EstimateTotalsSection } from "@/components/estimates/estimate-totals";
@@ -17,6 +18,7 @@ import { EMPTY_ESTIMATE_PROSPECT, loadEstimateProspect, removeEstimateProspect, 
 import type { EstimateFormMode } from "@/components/estimates/types";
 import type { EstimateFormErrors, EstimateFormValues, EstimateLineItemDraft, EstimateSupplierPriceOption } from "@/lib/estimates/types";
 import { validateEstimateForm } from "@/lib/estimates/validation";
+import { approvedLabor } from "@/lib/orion/photo-rates";
 import { createClient } from "@/lib/supabase/client";
 import { resolveWorkspaceContext } from "@/lib/supabase/workspace";
 import { useI18n } from "@/lib/i18n/provider";
@@ -201,6 +203,7 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
           description: entry.product_description,
           unitOfMeasure: entry.unit_of_measure,
           effectiveUnitCost: entry.contractor_price ?? entry.unit_price,
+          effectiveOn: listMap[entry.price_list_id].effective_on,
           verifiedOn: listMap[entry.price_list_id].verified_on,
           sourceFilename: listMap[entry.price_list_id].source_filename,
           availability: entry.availability,
@@ -473,6 +476,19 @@ export function EstimateForm({ mode, estimateId, defaultCustomerId }: { mode: Es
         description="Build the quote once. For a new prospect, B.O.S. will create or match the Customer and create the Project automatically after acceptance."
         secondaryActions={<Button type="button" variant="secondary" size="md" onClick={handleCancel}>Cancel</Button>}
       />
+
+      {companyId && values.status === "draft" && (
+        <PhotoScope key={[companyId, userId, values.projectId, values.customerId, locale].join("/")}
+          prices={supplierPrices} loadLabor={() => supabase ? approvedLabor(supabase, companyId) : Promise.resolve([])}
+          companyId={companyId} es={locale === "es"} saving={isSaving} apply={(lines) => {
+            const additions = lines.map(line => ({ ...line, id: "photo-" + crypto.randomUUID() }));
+            setLineItems(current => {
+              const existing = current === DEFAULT_LINE_ITEMS ? [] : current;
+              return [...existing, ...additions.map((line, i) => ({ ...line, sortOrder: existing.length + i }))];
+            });
+            setIsDirty(true);
+          }} />
+      )}
 
       <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void submit(mode === "edit" ? "changes" : "send"); }}>
         <EstimateInformationSection values={values} errors={errors} preparedByOptions={preparedByOptions} onFieldChange={onFieldChange} />

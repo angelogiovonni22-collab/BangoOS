@@ -66,6 +66,7 @@ export type EstimateLineItemDraft = {
 };
 
 export type EstimateSupplierPriceOption = {
+  effectiveOn?: string;
   id: string;
   materialId: string | null;
   vendorId: string;
