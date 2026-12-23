@@ -47,6 +47,13 @@ for (const bad of [{}, { measurementMetricVersion: 1, coordinateAspectRatio: 1 }
   assert.equal(compatibleMeasurementSource(bad, 1), false);
 }
 const source = readFileSync("components/plans/blueprint-markup-surface.tsx", "utf8");
+const room = readFileSync("components/plans/plans-workspace.tsx", "utf8");
+assert.match(room, /<RefreshTakeoffs.Provider value=\{refreshTakeoffs\}>\s*<PlansPreview/);
+assert.match(room, /<BlueprintTakeoffRegister key=\{\[companyId, projectId, reloadToken, takeoffRevision\]/);
+assert.match(source, /await createBlueprintMarkup\(.*\);\s*if \(type === "distance" \|\| type === "area"\) refreshTakeoffs\?\.\(\);/);
+assert.match(source, /await deleteBlueprintMarkup\(.*\);\s*if \(markup.type === "distance" \|\| markup.type === "area"\) refreshTakeoffs\?\.\(\);/);
+assert.match(source, /await createEstimateLineItemFromBlueprintTakeoff\(.*\);\s*refreshTakeoffs\?\.\(\);/);
+assert.equal(source.match(/refreshTakeoffs\?\.\(\)/g)?.length, 3, "Unrelated markups should not refresh takeoffs");
 assert.ok(source.includes("drawingDistance(line, coordinateAspectRatio, surfaceToSourceWidthRatio)"));
 assert.ok(source.includes("drawingArea(line, coordinateAspectRatio, surfaceToSourceWidthRatio)"));
 assert.ok(source.includes("compatibleMeasurementSource(calibration.geometry, sourceAspectRatio)"));

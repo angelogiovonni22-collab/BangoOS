@@ -23,7 +23,7 @@ import { PlansToolbar } from "./plans-toolbar";
 import { BlueprintUploadPanel } from "./blueprint-upload-panel";
 import { BlueprintRevisionPanel } from "./blueprint-revision-panel";
 import { BlueprintProjectImpact } from "./blueprint-project-impact";
-import { BlueprintTakeoffRegister } from "./blueprint-takeoff-register";
+import { BlueprintTakeoffRegister, RefreshTakeoffs } from "./blueprint-takeoff-register";
 import { createClient } from "@/lib/supabase/client";
 import { loadProjectBlueprints } from "@/lib/blueprints/plan-room";
 import type {
@@ -99,6 +99,8 @@ export function PlansWorkspace({ projectName, projectId, companyId, userId, init
   const [loadError, setLoadError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [revisionDocument, setRevisionDocument] = useState<PlanDocument | null>(null);
+  const [takeoffRevision, setTakeoffRevision] = useState(0);
+  const refreshTakeoffs = useCallback(() => setTakeoffRevision(current => current + 1), []);
   const [reloadToken, setReloadToken] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [disciplineFilter, setDisciplineFilter] = useState<"all" | DocumentDiscipline>("all");
@@ -312,7 +314,7 @@ export function PlansWorkspace({ projectName, projectId, companyId, userId, init
       />
 
       <BlueprintProjectImpact companyId={companyId} projectId={projectId} />
-      {!loading && !loadError ? <BlueprintTakeoffRegister key={[companyId, projectId, reloadToken].join("/")} companyId={companyId} projectId={projectId} /> : null}
+      {!loading && !loadError ? <BlueprintTakeoffRegister key={[companyId, projectId, reloadToken, takeoffRevision].join("/")} companyId={companyId} projectId={projectId} /> : null}
 
       <PlansToolbar
         searchTerm={searchTerm}
@@ -351,7 +353,9 @@ export function PlansWorkspace({ projectName, projectId, companyId, userId, init
             onSortRequest={handleSortRequest}
           />
 
-          <PlansPreview selectedDocument={selectedDocument} projectName={projectName} onUploadRevision={setRevisionDocument} companyId={companyId} projectId={projectId} userId={userId} initialWorkspaceOpen={Boolean(initialVersionId && selectedDocument?.versionId === initialVersionId)} initialPage={initialPage} initialAnnotationId={initialAnnotationId} />
+          <RefreshTakeoffs.Provider value={refreshTakeoffs}>
+            <PlansPreview selectedDocument={selectedDocument} projectName={projectName} onUploadRevision={setRevisionDocument} companyId={companyId} projectId={projectId} userId={userId} initialWorkspaceOpen={Boolean(initialVersionId && selectedDocument?.versionId === initialVersionId)} initialPage={initialPage} initialAnnotationId={initialAnnotationId} />
+          </RefreshTakeoffs.Provider>
         </div>
       </div>
     </div>

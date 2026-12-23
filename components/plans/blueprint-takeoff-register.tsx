@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useEffect, useMemo, useState } from "react";
 import { Calculator, Ruler, SquareDashed } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { createClient } from "@/lib/supabase/client";
@@ -8,6 +8,9 @@ import {
   loadBlueprintTakeoffSummary,
   type BlueprintTakeoffSummary,
 } from "@/lib/blueprints/takeoff-register";
+
+// The inline viewer and its full-screen portal share the same plan room.
+export const RefreshTakeoffs = createContext<(() => void) | null>(null);
 
 export function BlueprintTakeoffRegister({
   companyId,
