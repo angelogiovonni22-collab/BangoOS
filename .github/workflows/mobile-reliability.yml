@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "app/app-entry/**"
+      - "app/api/app-icon-v3/**"
+      - "public/branding/bos-operating-system-logo.png"
       - "app/(app)/mobile-home/**"
       - "app/mobile-*.css"
       - "app/layout.tsx"
@@ -14,6 +16,8 @@ on:
     branches: [main]
     paths:
       - "app/app-entry/**"
+      - "app/api/app-icon-v3/**"
+      - "public/branding/bos-operating-system-logo.png"
       - "app/(app)/mobile-home/**"
       - "app/mobile-*.css"
       - "app/layout.tsx"
@@ -40,3 +44,30 @@ jobs:
         run: npx eslint "app/app-entry/**/*.{ts,tsx}" "app/(app)/mobile-home/**/*.{ts,tsx}" lib/mobile/mobile-reliability.contract.test.ts
       - name: Build B.O.S.
         run: npm run build
+      - name: Verify generated icons in the production build
+        timeout-minutes: 2
+        run: |
+          node_modules/.bin/next start -H 127.0.0.1 -p 39128 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 5 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:39128/api/app-icon-v3/192 -o /dev/null
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const sharp = require("sharp");
+          async function verify() {
+            for (const requested of [180, 192, 512, 1024, 333]) {
+              const size = requested === 333 ? 512 : requested;
+              const response = await fetch(`http://127.0.0.1:39128/api/app-icon-v3/${requested}`, { redirect: "error" });
+              assert.equal(response.status, 200);
+              assert.equal(response.headers.get("content-type")?.split(";")[0], "image/png");
+              const image = sharp(Buffer.from(await response.arrayBuffer()));
+              const { format, width, height } = await image.metadata();
+              assert.deepEqual([format, width, height], ["png", size, size]);
+              const { channels } = await image.stats();
+              assert.ok(channels.slice(0, 3).some(c => c.max > c.min), "Blank icon");
+              console.log(`Verified icon ${requested} at ${size}px`);
+            }
+          }
+          verify().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE

@@ -29,6 +29,9 @@ assert.match(manifest, /src:\s*"\/api\/app-icon-v3\/192"[\s\S]*sizes:\s*"192x192
 assert.match(manifest, /src:\s*"\/api\/app-icon-v3\/512"[\s\S]*sizes:\s*"512x512"/);
 
 assert.match(appIconRoute, /new ImageResponse/);
+assert.match(appIconRoute, /readFile\(join\(process\.cwd\(\), "public\/branding\/bos-operating-system-logo\.png"\)\)/);
+assert.match(appIconRoute, /data:image\/png;base64,/);
+assert.doesNotMatch(appIconRoute, /request\.url/i);
 assert.match(appIconRoute, /background:\s*"#000000"/);
 assert.match(appIconRoute, /bos-operating-system-logo\.png/);
 assert.match(appIconRoute, /width:\s*size,[\s\S]*height:\s*size/);
