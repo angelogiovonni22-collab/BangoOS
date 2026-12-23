@@ -64,17 +64,26 @@ export function reviewWeek(
   certified: Certified[],
 ) {
   const counts = new Map<string, number>();
-  for (const entry of entries)
+  const byAssignment = new Map(assignments.map((a) => [a.id, a]));
+  const employeeHundredths = new Map<string, number>();
+  for (const entry of entries) {
+    const employee = byAssignment.get(entry.worker_assignment_id)?.employee_id;
+    if (employee)
+      employeeHundredths.set(
+        employee,
+        (employeeHundredths.get(employee) ?? 0) + Math.round(entry.regular_hours * 100),
+      );
     if (entry.source_time_entry_id)
       counts.set(
         entry.source_time_entry_id,
         (counts.get(entry.source_time_entry_id) ?? 0) + 1,
       );
+  }
   const ids = new Set(
     [...entries, ...certified].map((r) => r.worker_assignment_id),
   );
   return [...ids].map((id) => {
-    const a = assignments.find((x) => x.id === id);
+    const a = byAssignment.get(id);
     const c = classes.find((x) => x.id === a?.classification_id);
     const times = entries.filter((x) => x.worker_assignment_id === id);
     const rows = certified.filter((x) => x.worker_assignment_id === id);
@@ -144,7 +153,10 @@ export function reviewWeek(
         if (cents(expected) !== cents(t.gross_wages)) flags.add("gross_review");
       }
     }
-    if (regular > 40 || dt > 0) flags.add("verify_premium_hours");
+    const weeklyRegular = a?.employee_id
+      ? (employeeHundredths.get(a.employee_id) ?? 0) / 100
+      : regular;
+    if (weeklyRegular > 40 || dt > 0) flags.add("verify_premium_hours");
     const r = rows.length === 1 ? rows[0] : undefined;
     if (!r) flags.add("missing_or_duplicate_payroll");
     else {

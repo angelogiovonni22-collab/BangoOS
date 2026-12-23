@@ -103,3 +103,32 @@ assert.ok(
     "duplicate_time",
   ),
 );
+
+// Keep classification rows separate, but review premium hours per employee.
+for (const [employee, hours, expected] of [
+  ["a", 24, true],
+  ["a", 16, false],
+  ["b", 24, false],
+] as const) {
+  const split = reviewWeek(
+    profile,
+    [rate, { ...rate, id: "c2" }],
+    [worker, { ...worker, id: "w2", classification_id: "c2", employee_id: employee }],
+    [
+      { ...time, regular_hours: 24, overtime_hours: 0, gross_wages: 768 },
+      {
+        ...time,
+        id: "t2",
+        source_time_entry_id: "s2",
+        worker_assignment_id: "w2",
+        regular_hours: hours,
+        overtime_hours: 0,
+        gross_wages: hours * 32,
+      },
+    ],
+    [],
+  );
+  assert.deepEqual(split.map((row) => row.regular), [24, hours]);
+  for (const row of split)
+    assert.equal(row.flags.includes("verify_premium_hours"), expected);
+}

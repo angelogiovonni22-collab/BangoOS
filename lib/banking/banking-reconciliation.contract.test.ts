@@ -38,19 +38,59 @@ assert.equal(forecast[0].projectedBalance,400);
 assert.equal(forecastCsv(plan).split("\r\n").length,3);
 assert.equal(reserveScenario(forecast,"1","101","0"),null);
 assert.equal(reserveScenario(forecast,"1","10","2")?.reserve,0);
-async function verifyReplay(){
- const seen=new Map<string,unknown>();
- const client={from:()=>({upsert:(rows:{provider_transaction_id:string}[],opts:{onConflict:string})=>{
-   assert.equal(opts.onConflict,"company_id,provider,provider_transaction_id");
-   assert.equal(rows.length,1);
-   seen.set(rows[0].provider_transaction_id,rows[0]);
-   return {select:()=>({data:rows,error:null})};
- }})};
- const tx={providerTransactionId:"fixture",amount:12,direction:"credit" as const,transactionDate:"2026-01-01",description:"Test"};
- const params={supabase:client as never,provider:"demo",companyId:"A",bankAccountId:"bank",transactions:[tx,tx]};
- for(let i=0;i<2;i++)assert.equal((await ingestBankTransactions(params)).error,null);
- assert.equal(seen.size,1);
- assert.ok((await ingestBankTransactions({...params,transactions:[tx,{...tx,amount:13}]})).error);
+async function verifyReplay() {
+  const seen = new Map<string, { provider_transaction_id: string; amount: number }>();
+  let writes = 0;
+  let race = false;
+  const client = createClient("https://fixture.invalid", "fixture", {
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        if (init?.method === "POST") {
+          writes++;
+          const prefer = new Headers(init.headers).get("prefer") ?? "";
+          assert.doesNotMatch(prefer, /merge-duplicates/);
+          assert.match(prefer, /count=exact/);
+          if (race) return Response.json({ code: "23505", message: "duplicate" }, { status: 409 });
+          const rows = JSON.parse(String(init.body));
+          for (const row of rows) {
+            assert.ok(!seen.has(row.provider_transaction_id));
+            seen.set(row.provider_transaction_id, row);
+          }
+          return new Response(null, { status: 201, headers: { "Content-Range": "*/" + rows.length } });
+        }
+        assert.equal(url.searchParams.get("company_id"), "eq.A");
+        assert.equal(url.searchParams.get("provider"), "eq.demo");
+        const ids = url.searchParams.get("provider_transaction_id")!.slice(4, -1).split(",");
+        return Response.json(ids.flatMap(id => seen.get(id) ?? []));
+      },
+    },
+  });
+  const tx = { providerTransactionId: "fixture", amount: 12, direction: "credit" as const, transactionDate: "2026-01-01", description: "Test" };
+  const params = { supabase: client, provider: "demo", companyId: "A", bankAccountId: "bank", transactions: [tx, tx] };
+  assert.deepEqual(await ingestBankTransactions(params), { inserted: 1, error: null });
+  assert.deepEqual(await ingestBankTransactions(params), { inserted: 0, error: null });
+  const fresh = { ...tx, providerTransactionId: "fresh" };
+  for (const change of [
+    { transactions: [tx, { ...tx, amount: 13 }] },
+    { transactions: [fresh, { ...tx, amount: 13 }] },
+    { transactions: [{ ...tx, pending: true }] },
+    { bankAccountId: "another" },
+  ]) {
+    const result = await ingestBankTransactions({ ...params, ...change });
+    assert.ok(result.error);
+    assert.equal(result.inserted, 0);
+  }
+  assert.equal(writes, 1);
+  assert.equal(seen.get("fixture")?.amount, 12);
+  const mixed = { ...params, transactions: [tx, fresh] };
+  race = true;
+  const conflict = await ingestBankTransactions(mixed);
+  assert.ok(conflict.error);
+  assert.equal(conflict.inserted, 0);
+  race = false;
+  assert.deepEqual(await ingestBankTransactions(mixed), { inserted: 1, error: null });
+  assert.equal(seen.size, 2);
 }
 void verifyReplay().catch(e=>{console.error(e);process.exitCode=1});
 
@@ -63,6 +103,10 @@ async function verifyDailyRounding() {
       fetch: async (input) => {
         const url = new URL(String(input));
         assert.equal(url.searchParams.get("company_id"), "eq.tenant");
+        if (url.pathname.endsWith("/vendor_bills")) {
+          const due_date = url.searchParams.get("due_date")!.slice(4);
+          return Response.json([{ due_date, status: "voided", balance_due: 125 }]);
+        }
         if (!url.pathname.endsWith("/cash_flow_forecast_adjustments")) return Response.json([]);
         const forecast_date = url.searchParams.get("forecast_date")!.slice(4);
         return Response.json([

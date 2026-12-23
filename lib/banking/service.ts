@@ -46,9 +46,35 @@ export async function ingestBankTransactions(params:{supabase:SupabaseClient;com
     }
     unique.set(id,{...tx,providerTransactionId:id});
   }
+  // The provider ID is unique across accounts within the company. Check all
+  // batches before writing so an ambiguous replay cannot partially import.
+  const ids = [...unique.keys()];
+  for (let i = 0; i < ids.length; i += 50) {
+    const { data, error } = await params.supabase.from("bank_transactions")
+      .select("provider_transaction_id,bank_account_id,amount,direction,transaction_date,pending")
+      .eq("company_id", params.companyId)
+      .eq("provider", params.provider)
+      .in("provider_transaction_id", ids.slice(i, i + 50));
+    if (error) return { inserted: 0, error: error.message };
+    for (const row of data ?? []) {
+      const tx = unique.get(row.provider_transaction_id);
+      if (!tx || row.bank_account_id !== params.bankAccountId ||
+          Number(row.amount) !== Math.abs(tx.amount) || row.direction !== tx.direction ||
+          row.transaction_date !== tx.transactionDate || row.pending !== Boolean(tx.pending)) {
+        return { inserted: 0, error: "Conflicting existing bank transaction. Review the import." };
+      }
+      unique.delete(row.provider_transaction_id);
+    }
+  }
+  if (!unique.size) return { inserted: 0, error: null };
   const rows=[...unique.values()].map(tx=>({company_id:params.companyId,bank_account_id:params.bankAccountId,provider:params.provider,provider_transaction_id:tx.providerTransactionId,transaction_date:tx.transactionDate,posted_at:tx.postedAt??null,amount:Math.abs(tx.amount),direction:tx.direction,merchant_name:tx.merchantName??null,description:tx.description,category:tx.category??null,pending:Boolean(tx.pending),raw_metadata:tx.rawMetadata??{}}));
-  const result=await params.supabase.from("bank_transactions").upsert(rows,{onConflict:"company_id,provider,provider_transaction_id",ignoreDuplicates:false}).select("id");
-  return { inserted:result.data?.length??0,error:result.error?.message??null };
+  // A concurrent insert must fail the whole statement without changing existing records.
+  const result = await params.supabase.from("bank_transactions").insert(rows, { count: "exact" });
+  if (result.error) return {
+    inserted: 0,
+    error: result.error.code === "23505" ? "Bank transactions changed. Review and retry the import." : result.error.message,
+  };
+  return { inserted: result.count ?? rows.length, error: null };
 }
 
 export async function suggestReconciliationMatches(supabase:SupabaseClient,companyId:string){
@@ -107,7 +133,7 @@ export async function loadBankingWorkspace(supabase:SupabaseClient,companyId:str
       add(row.due_date, "inflow", cents(row.total_amount) - cents(row.amount_paid));
   }
   for (const row of billsResult.data ?? []) {
-    if (!["paid", "void"].includes(row.status)) add(row.due_date, "outflow", cents(row.balance_due));
+    if (!["paid", "voided"].includes(row.status)) add(row.due_date, "outflow", cents(row.balance_due));
   }
   for (const row of adjustmentsResult.data ?? []) {
     add(row.forecast_date, row.direction, cents(row.amount), Number(row.confidence ?? 1));
