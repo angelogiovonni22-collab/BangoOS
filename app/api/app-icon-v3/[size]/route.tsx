@@ -1,17 +1,20 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 const ALLOWED_SIZES = new Set([180, 192, 512, 1024]);
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 export async function GET(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ size: string }> },
 ) {
   const { size: rawSize } = await context.params;
   const requestedSize = Number(rawSize);
   const size = ALLOWED_SIZES.has(requestedSize) ? requestedSize : 512;
-  const logoUrl = new URL("/branding/bos-operating-system-logo.png", request.url).toString();
+  const logo = await readFile(join(process.cwd(), "public/branding/bos-operating-system-logo.png"));
+  const logoUrl = `data:image/png;base64,${logo.toString("base64")}`;
 
   return new ImageResponse(
     (
