@@ -1,7 +1,8 @@
 import type { BosPoint2 } from "./building-graph";
-import { mergeCollinearSegments, type BosRawSegment } from "./geometry";
+import { mergeCollinearSegments, type BosRawSegment, type GeometryOptions } from "./geometry";
 
 export type ArchitecturalTopologyOptions = {
+  snapMode?: GeometryOptions["snapMode"];
   orthogonalToleranceRadians: number;
   endpointSnapTolerance: number;
   junctionExtensionTolerance: number;
@@ -192,6 +193,7 @@ export function solveArchitecturalTopology(
   const repaired = repairNearJunctions(firstSnap.segments, options.junctionExtensionTolerance);
   const secondSnap = snapEndpointClusters(repaired.segments, options.endpointSnapTolerance * 0.65);
   const merged = mergeCollinearSegments(secondSnap.segments, {
+    snapMode: options.snapMode,
     snapTolerance: 0.06,
     collinearToleranceRadians: Math.PI / 180 * 2,
     minLength: options.minSegmentLength,

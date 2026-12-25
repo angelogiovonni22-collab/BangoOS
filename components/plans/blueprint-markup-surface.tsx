@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { RefreshTakeoffs } from "./blueprint-takeoff-register";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowUpRight, BrickWall, Camera, CheckCircle2, ClipboardPlus, Eye, EyeOff, Hand, ImageIcon, Layers3, ListFilter, LockKeyhole, MapPin, Pencil, Radio, Ruler, ScanLine, Shapes, SquareDashed, Trash2, Type, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n } from "@/lib/i18n/provider";
@@ -59,6 +60,7 @@ export function BlueprintMarkupSurface({
   toolbarExtra,
   focusAnnotationId,
 }: BlueprintMarkupSurfaceProps) {
+  const refreshTakeoffs = useContext(RefreshTakeoffs);
   const supabase = useMemo(() => createClient(), []);
   const { locale } = useI18n();
   const surfaceRef = useRef<SVGSVGElement>(null);
@@ -245,6 +247,7 @@ export function BlueprintMarkupSurface({
     setError(null);
     try {
       await createEstimateLineItemFromBlueprintTakeoff(supabase, { ...identity, annotationId: markup.id, estimateId: selectedEstimateId });
+      refreshTakeoffs?.();
       await reloadOperationalLinks();
     } catch (takeoffError) {
       setError(takeoffError instanceof Error ? takeoffError.message : "Could not add this takeoff. Refresh and choose an unsent estimate.");
@@ -346,6 +349,7 @@ export function BlueprintMarkupSurface({
     setError(null);
     try {
       await createBlueprintMarkup(supabase, { ...identity, userId, type, color, discipline, layerId: activeLayerId, geometry: { ...geometry, page: pageNumber }, content });
+      if (type === "distance" || type === "area") refreshTakeoffs?.();
       await reload();
       if (type === "pin" || type === "text") setNote("");
     } catch (saveError) {
@@ -508,6 +512,7 @@ export function BlueprintMarkupSurface({
     setSaving(true);
     try {
       await deleteBlueprintMarkup(supabase, { ...identity, markupId: markup.id });
+      if (markup.type === "distance" || markup.type === "area") refreshTakeoffs?.();
       await reload();
       setPendingDelete(null);
     } catch (deleteError) {

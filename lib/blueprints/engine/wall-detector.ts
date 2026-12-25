@@ -1,7 +1,8 @@
 import type { BosLine2 } from "./building-graph";
-import { mergeCollinearSegments, type BosRawSegment } from "./geometry";
+import { mergeCollinearSegments, type BosRawSegment, type GeometryOptions } from "./geometry";
 
 export type WallDetectionOptions = {
+  snapMode?: GeometryOptions["snapMode"];
   minWallLength: number;
   minWallThickness: number;
   maxWallThickness: number;
@@ -333,6 +334,7 @@ export function detectWallCenterlines(
   const deduplicated = suppressNestedWallDetections(detections, options);
   const structural = suppressRepetitiveRasterWallArtifacts(deduplicated, options);
   const merged = mergeCollinearSegments(structural, {
+    snapMode: options.snapMode,
     snapTolerance: 0.08,
     collinearToleranceRadians: Math.PI / 180 * 2,
     minLength: options.minWallLength,

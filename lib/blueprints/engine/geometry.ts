@@ -8,6 +8,8 @@ export type BosRawSegment = BosLine2 & {
 };
 
 export type GeometryOptions = {
+  // Positional IDs in saved corrections depend on the original grid ordering.
+  snapMode?: "grid" | "centroid";
   snapTolerance: number;
   collinearToleranceRadians: number;
   minLength: number;
@@ -40,6 +42,32 @@ export function snapSegments(segments: BosRawSegment[], tolerance: number) {
     ...segment,
     start: { x: quantize(segment.start.x, tolerance), y: quantize(segment.start.y, tolerance) },
     end: { x: quantize(segment.end.x, tolerance), y: quantize(segment.end.y, tolerance) },
+  })).filter((segment) => segmentLength(segment) >= tolerance);
+}
+
+function snapToCentroids(segments: BosRawSegment[], tolerance: number) {
+  // Grid cells identify nearby junctions. Moving isolated endpoints to cell
+  // centers biases dimensions every time the plan is normalized.
+  const cells = new Map<string, { x: number; y: number; count: number }>();
+  const key = (page: number, point: BosPoint2) => page + ":" + nodeKey(point, tolerance);
+  for (const segment of segments) {
+    for (const point of [segment.start, segment.end]) {
+      const id = key(segment.sourcePage, point);
+      const cell = cells.get(id) ?? { x: 0, y: 0, count: 0 };
+      cell.x += point.x;
+      cell.y += point.y;
+      cell.count++;
+      cells.set(id, cell);
+    }
+  }
+  function center(page: number, point: BosPoint2) {
+    const cell = cells.get(key(page, point))!;
+    return { x: cell.x / cell.count, y: cell.y / cell.count };
+  }
+  return segments.map((segment) => ({
+    ...segment,
+    start: center(segment.sourcePage, segment.start),
+    end: center(segment.sourcePage, segment.end),
   })).filter((segment) => segmentLength(segment) >= tolerance);
 }
 
@@ -106,7 +134,8 @@ function mergePair(a: BosRawSegment, b: BosRawSegment): BosRawSegment {
 }
 
 export function mergeCollinearSegments(input: BosRawSegment[], options: GeometryOptions = DEFAULT_GEOMETRY_OPTIONS) {
-  const segments = snapSegments(input, options.snapTolerance).filter((segment) => segmentLength(segment) >= options.minLength);
+  const snap = options.snapMode === "centroid" ? snapToCentroids : snapSegments;
+  const segments = snap(input, options.snapTolerance).filter((segment) => segmentLength(segment) >= options.minLength);
   const output: BosRawSegment[] = [];
   for (const segment of segments.sort((a, b) => segmentLength(b) - segmentLength(a))) {
     let candidate = segment;
