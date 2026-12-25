@@ -8,6 +8,8 @@ export type BosRawSegment = BosLine2 & {
 };
 
 export type GeometryOptions = {
+  // Positional IDs in saved corrections depend on the original grid ordering.
+  snapMode?: "grid" | "centroid";
   snapTolerance: number;
   collinearToleranceRadians: number;
   minLength: number;
@@ -31,7 +33,19 @@ function segmentLength(segment: BosLine2) {
   return distance(segment.start, segment.end);
 }
 
+function quantize(value: number, tolerance: number) {
+  return Math.round(value / tolerance) * tolerance;
+}
+
 export function snapSegments(segments: BosRawSegment[], tolerance: number) {
+  return segments.map((segment) => ({
+    ...segment,
+    start: { x: quantize(segment.start.x, tolerance), y: quantize(segment.start.y, tolerance) },
+    end: { x: quantize(segment.end.x, tolerance), y: quantize(segment.end.y, tolerance) },
+  })).filter((segment) => segmentLength(segment) >= tolerance);
+}
+
+function snapToCentroids(segments: BosRawSegment[], tolerance: number) {
   // Grid cells identify nearby junctions. Moving isolated endpoints to cell
   // centers biases dimensions every time the plan is normalized.
   const cells = new Map<string, { x: number; y: number; count: number }>();
@@ -120,7 +134,8 @@ function mergePair(a: BosRawSegment, b: BosRawSegment): BosRawSegment {
 }
 
 export function mergeCollinearSegments(input: BosRawSegment[], options: GeometryOptions = DEFAULT_GEOMETRY_OPTIONS) {
-  const segments = snapSegments(input, options.snapTolerance).filter((segment) => segmentLength(segment) >= options.minLength);
+  const snap = options.snapMode === "centroid" ? snapToCentroids : snapSegments;
+  const segments = snap(input, options.snapTolerance).filter((segment) => segmentLength(segment) >= options.minLength);
   const output: BosRawSegment[] = [];
   for (const segment of segments.sort((a, b) => segmentLength(b) - segmentLength(a))) {
     let candidate = segment;

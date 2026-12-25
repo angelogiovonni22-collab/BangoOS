@@ -2,15 +2,45 @@ import assert from "node:assert/strict";
 import { createEmptyBosBuildingGraph } from "./building-graph";
 import { replayBosGraphCorrectionsWithConflicts } from "./corrections";
 import { parsePrintedScale } from "./dimensions";
-import { solveArchitecturalTopology } from "./topology-solver";
-import { segmentsToWalls, type BosRawSegment } from "./geometry";
+import { DEFAULT_ARCHITECTURAL_TOPOLOGY_OPTIONS, solveArchitecturalTopology } from "./topology-solver";
+import { DEFAULT_GEOMETRY_OPTIONS, segmentsToWalls, type BosRawSegment } from "./geometry";
 import { detectWallGapOpenings } from "./openings";
 import { traceWallBoundedRooms } from "./room-tracing";
-import { detectWallCenterlines, scaleSegmentsToMeters } from "./wall-detector";
+import { DEFAULT_WALL_DETECTION_OPTIONS, detectWallCenterlines, scaleSegmentsToMeters } from "./wall-detector";
 
 type Run = [number, number, number, number];
 const close = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, actual + " != " + expected);
+
+const centroid = { snapMode: "centroid" } as const;
+
+// Saved corrections reference positional wall IDs. The original 6 cm grid
+// tied these two lengths, so wall-L1-1 must still refer to source A.
+{
+  const input = [5.98, 6.02].map((x, i) => ({
+    sourcePage: 1,
+    sourceObjectId: i === 0 ? "A" : "B",
+    start: { x: 0, y: i * 3 },
+    end: { x, y: i * 3 },
+  }));
+  const graph = createEmptyBosBuildingGraph({ buildingId: "legacy", sourcePage: 1 });
+  graph.walls = segmentsToWalls(input, { levelId: "L1" });
+  const replay = replayBosGraphCorrectionsWithConflicts(graph, [{
+    type: "remove_wall",
+    id: "saved-delete",
+    wallId: "wall-L1-1",
+    createdAt: "2026-01-01T00:00:00Z",
+  }]);
+  assert.deepEqual(replay.conflicts, []);
+  assert.deepEqual(replay.graph.walls.map(w => w.evidence[0].sourceObjectId), ["B"]);
+
+  const experimental = segmentsToWalls(input, {
+    levelId: "L1",
+    options: { ...DEFAULT_GEOMETRY_OPTIONS, ...centroid },
+  });
+  assert.equal(experimental[0].evidence[0].sourceObjectId, "B");
+  close(experimental[0].centerline.end.x, 6.02);
+}
 
 // Synthetic paired faces on a PDF page. Coordinates below describe the
 // independent reference dimensions in metres, before drawing at each scale.
@@ -38,9 +68,14 @@ for (const denominator of [48, 50, 100]) {
     );
     const detected = detectWallCenterlines(
       scaleSegmentsToMeters(faces, parsedScale!),
+      { ...DEFAULT_WALL_DETECTION_OPTIONS, ...centroid },
     );
     assert.equal(detected.length, runs.length);
-    return segmentsToWalls(solveArchitecturalTopology(detected).segments, {
+    const topology = solveArchitecturalTopology(detected, {
+      ...DEFAULT_ARCHITECTURAL_TOPOLOGY_OPTIONS, ...centroid,
+    });
+    return segmentsToWalls(topology.segments, {
+      options: { ...DEFAULT_GEOMETRY_OPTIONS, ...centroid },
       levelId: "level-1",
     });
   }
