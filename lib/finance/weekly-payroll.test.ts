@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { reviewWeek } from "./weekly-payroll";
+import { createClient } from "@supabase/supabase-js";
+import { payrollWorksheet, reviewWeek } from "./weekly-payroll";
 const dates = { effective_date: "2026-01-01", expiration_date: null };
 const profile = { ...dates, id: "p", determination_number: "fixture" };
 const rate = {
@@ -132,3 +133,42 @@ for (const [employee, hours, expected] of [
   for (const row of split)
     assert.equal(row.flags.includes("verify_premium_hours"), expected);
 }
+
+async function verifyWorksheetColumns() {
+  const fixtures: Record<string, unknown[]> = {
+    prevailing_wage_time_entries: [time],
+    prevailing_wage_worker_assignments: [worker],
+    certified_payroll_worker_rows: [{ ...paid, gross_amount: 1375, net_wages: 1275 }],
+  };
+  const db = createClient("https://fixture.invalid", "fixture", {
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        return Response.json(fixtures[url.pathname.split("/").pop()!]);
+      },
+    },
+  });
+  const csv = await payrollWorksheet(db, "company", "project", profile, [rate], {
+    id: "period",
+    week_ending_date: "2026-01-04",
+    status: "accepted",
+  });
+  assert.ok(csv);
+  const [headers, values] = csv.split("\r\n").map(line => line.slice(1, -1).split('","'));
+  assert.equal(headers.length, 34);
+  assert.equal(values.length, headers.length);
+  assert.equal(new Set(headers).size, headers.length);
+  const row = Object.fromEntries(headers.map((key, i) => [key, values[i]]));
+  assert.equal(row["Week ending (DRAFT WH-347 review only)"], "2026-01-04");
+  assert.equal(row["Period ID"], "period");
+  assert.equal(row["2026-01-02 OT"], "2.00");
+  assert.equal(row["Time-entry gross"], "1374.00");
+  assert.equal(row["Payroll gross"], "1375.00");
+  assert.equal(row["Payroll deductions"], "100.00");
+  assert.equal(row["Payroll net"], "1275.00");
+  assert.equal(row["Review flags"], "reconcile_correction");
+}
+void verifyWorksheetColumns().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
