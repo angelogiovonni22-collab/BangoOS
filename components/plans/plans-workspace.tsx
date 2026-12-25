@@ -14,6 +14,7 @@ import {
   Shield,
   Zap,
 } from "lucide-react";
+import { RealityReview } from "./reality-review";
 import { PlansHeader } from "./plans-header";
 import { PlansPreview } from "./plans-preview";
 import { PlansSidebar } from "./plans-sidebar";
@@ -311,6 +312,7 @@ export function PlansWorkspace({ projectName, projectId, companyId, userId, init
         openSubmittals={openSubmittals}
       />
 
+      {process.env.NEXT_PUBLIC_BOS_REALITY_REVIEW === "1" && <RealityReview key={companyId + projectId} companyId={companyId} projectId={projectId} />}
       <BlueprintProjectImpact companyId={companyId} projectId={projectId} />
       <BlueprintTakeoffRegister companyId={companyId} projectId={projectId} />
 

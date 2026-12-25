@@ -4,10 +4,11 @@ import { resolve } from "node:path";
 
 const root=process.cwd(),clock=readFileSync(resolve(root,"components/crews/mobile-workforce-time-clock.tsx"),"utf8"),hook=readFileSync(resolve(root,"lib/crews/use-mobile-field-operations.ts"),"utf8"),workspace=readFileSync(resolve(root,"components/crews/mobile-field-operations-workspace.tsx"),"utf8");
 assert.match(clock,/mutationRef\s*=\s*useRef\(false\)/);
-assert.match(clock,/if\s*\(!hasSelectedEmployee\s*\|\|\s*mutationRef\.current\)\s*return/);
+assert.ok(clock.includes("const canRecord = Boolean(hasSelectedEmployee && assignmentId && projectId && verified && !busy)"));
+assert.ok(clock.includes('if (!canRecord || mutationRef.current || (action === "clock_in" && clockedIn) || (action === "clock_out" && !clockedIn)) return'));
 assert.match(clock,/parsedBreak\s*<\s*0\s*\|\|\s*parsedBreak\s*>\s*1440/);
-assert.match(clock,/with location evidence/);
-assert.match(clock,/without location evidence/);
+assert.match(clock,/location: evidence.location/);
+assert.ok(clock.includes('evidence.location ? "Location captured." : workforceLocationFailure(evidence.failureCode)'));
 assert.match(hook,/addEventListener\("offline", markOffline\)/);
 assert.match(hook,/removeEventListener\("offline", markOffline\)/);
 assert.match(workspace,/Offline · field actions remain safely queued/);

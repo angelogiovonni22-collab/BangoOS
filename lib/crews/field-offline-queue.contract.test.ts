@@ -14,6 +14,7 @@ assert.match(queue, /scopeKey: await getScopeKey\(\)/, "offline actions must be 
 assert.match(queue, /item\.scopeKey === scopeKey/, "one workspace must never read another workspace's queued actions");
 assert.match(hook, /createBrowserFieldOfflineProviders/, "the production field hook must use durable browser providers");
 assert.match(service, /await provider\.setStatus\?\./, "successful server writes must persist synced queue state");
-assert.match(hook, /companyId: result\.context\.companyId, userId: result\.context\.userId/, "offline scope must come from the verified workspace context");
+assert.match(hook, /resolveBrowserFieldQueueScope\(client, previousScope\)/);
+assert.match(queue, /companyId: result\.context\.companyId, userId: result\.context\.userId/, "offline scope must come from the verified workspace context");
 
 console.log("Field offline queue contract checks passed.");

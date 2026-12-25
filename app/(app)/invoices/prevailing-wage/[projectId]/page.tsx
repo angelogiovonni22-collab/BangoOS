@@ -1,5 +1,7 @@
 "use client";
 
+import { payrollWorksheet } from "@/lib/finance/weekly-payroll";
+import { useI18n } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -128,6 +130,24 @@ export default function PrevailingWageProjectPage() {
     setWeekEnding(""); setPayrollNumber(""); setIsSavingPayroll(false); await load();
   };
 
+  const es=useI18n().locale==="es";
+  const [exporting,setExporting]=useState(false);
+  async function exportWeek(period:PayrollRow){
+    if(!workspace||!projectId||!profile||!supabase||exporting||!canWrite)return;
+    setExporting(true);
+    setErrorMessage(null);
+    try{
+      const csv=await payrollWorksheet(supabase,workspace.companyId,projectId,profile,classifications,period);
+      if(!csv){setErrorMessage(es?"Sin datos para esta semana.":"No records for this week.");return;}
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+      link.download="WH347-review-"+period.week_ending_date+"-"+period.status+".csv";
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }catch{setErrorMessage(es?"No se pudo exportar la semana.":"Unable to export weekly review.");}
+    finally{setExporting(false);}
+  }
+
   if (isLoading) return <div className="container-content py-10 text-sm text-[var(--bos-text-secondary)]">Loading prevailing-wage workspace…</div>;
 
   return (
@@ -151,7 +171,8 @@ export default function PrevailingWageProjectPage() {
 
         <div className="rounded-2xl border border-[var(--bos-border-default)] bg-[var(--bos-bg-panel)] p-5 shadow-[var(--shadow-card)]">
           <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--bos-text-muted)]">Certified payroll</p><h2 className="mt-1 text-lg font-semibold">Reporting Periods</h2></div>
-          <div className="mt-4 space-y-2">{payroll.length === 0 ? <p className="text-sm text-[var(--bos-text-secondary)]">No certified payroll periods created yet.</p> : payroll.map((row) => <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bos-bg-control)] p-3"><div><p className="font-semibold">Week ending {row.week_ending_date}</p><p className="text-xs text-[var(--bos-text-muted)]">{row.payroll_number || "No payroll number"}{row.final_payroll ? " · Final" : ""}</p></div><div className="text-right"><Status status={row.status} /><p className="mt-1 text-[10px] text-[var(--bos-text-muted)]">{row.statement_of_compliance_signed ? "Statement signed" : "Statement pending"}</p></div></div>)}</div>
+          {canWrite && payroll.length>0 && <p className="mt-2 text-xs">{es?"Borrador de revisión. Verifica las tarifas, los aprendices y los subcontratistas antes de certificar.":"Review worksheet only. Verify rates, apprentices and subcontractors before certification."}</p>}
+          <div className="mt-4 space-y-2">{payroll.length === 0 ? <p className="text-sm text-[var(--bos-text-secondary)]">No certified payroll periods created yet.</p> : payroll.map((row) => <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bos-bg-control)] p-3"><div><p className="font-semibold">Week ending {row.week_ending_date}</p><p className="text-xs text-[var(--bos-text-muted)]">{row.payroll_number || "No payroll number"}{row.final_payroll ? " · Final" : ""}</p></div><div className="text-right"><Status status={row.status} /><p className="mt-1 text-[10px] text-[var(--bos-text-muted)]">{row.statement_of_compliance_signed ? "Statement signed" : "Statement pending"}</p>{canWrite && <Button type="button" size="sm" variant="secondary" disabled={exporting} onClick={()=>void exportWeek(row)}>{es?"Borrador WH-347 · CSV":"WH-347 draft · CSV"}</Button>}</div></div>)}</div>
           {canWrite ? <form onSubmit={createPayrollPeriod} className="mt-5 grid gap-3 border-t border-[var(--bos-border-subtle)] pt-4 sm:grid-cols-2"><input className={getInputClassName()} type="date" aria-label="Week-ending date" value={weekEnding} onChange={(e) => setWeekEnding(e.target.value)} required /><input className={getInputClassName()} value={payrollNumber} onChange={(e) => setPayrollNumber(e.target.value)} placeholder="Payroll number (optional)" /><div className="sm:col-span-2 flex justify-end"><Button type="submit" size="md" disabled={isSavingPayroll}>{isSavingPayroll ? "Saving…" : "Create Payroll Period"}</Button></div></form> : null}
         </div>
       </section>

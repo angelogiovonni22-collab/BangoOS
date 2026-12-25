@@ -38,6 +38,7 @@ export type PrevailingWageComplianceResult = {
   hourlyDeficiency: number;
   regularHours: number;
   overtimeHours: number;
+  doubletimeHours: number;
   estimatedDeficiencyAmount: number;
   compliant: boolean;
 };
@@ -64,6 +65,7 @@ type PrevailingWageTimeRow = {
   worker_assignment_id: string;
   regular_hours: number;
   overtime_hours: number;
+  doubletime_hours: number;
   actual_base_rate: number;
   actual_cash_fringe: number;
   actual_bona_fide_fringe: number;
@@ -107,6 +109,7 @@ export function calculatePrevailingWageCompliance(input: {
   actualBonaFideFringeHourly?: number;
   regularHours: number;
   overtimeHours?: number;
+  doubletimeHours?: number;
 }): PrevailingWageComplianceResult {
   const requiredBaseHourly = Math.max(0, safe(input.requiredBaseHourly));
   const requiredFringeHourly = Math.max(0, safe(input.requiredFringeHourly));
@@ -115,12 +118,14 @@ export function calculatePrevailingWageCompliance(input: {
   const actualBonaFideFringeHourly = Math.max(0, safe(input.actualBonaFideFringeHourly));
   const regularHours = Math.max(0, safe(input.regularHours));
   const overtimeHours = Math.max(0, safe(input.overtimeHours));
+  const doubletimeHours = Math.max(0, safe(input.doubletimeHours));
   const overtimeMultiplier = Math.max(1, safe(input.overtimeMultiplier) || 1.5);
 
   const requiredCombinedHourly = requiredBaseHourly + requiredFringeHourly;
   const actualCombinedHourly = actualBaseHourly + actualCashFringeHourly + actualBonaFideFringeHourly;
   const hourlyDeficiency = Math.max(0, requiredCombinedHourly - actualCombinedHourly);
 
+  const doubleDeficiency = Math.max(0, 2 * (requiredBaseHourly - actualBaseHourly) + requiredFringeHourly - actualCashFringeHourly - actualBonaFideFringeHourly) * doubletimeHours;
   const regularDeficiency = hourlyDeficiency * regularHours;
   const requiredOvertimeCombined = (requiredBaseHourly * overtimeMultiplier) + requiredFringeHourly;
   const actualOvertimeCombined = (actualBaseHourly * overtimeMultiplier) + actualCashFringeHourly + actualBonaFideFringeHourly;
@@ -137,8 +142,9 @@ export function calculatePrevailingWageCompliance(input: {
     hourlyDeficiency: money(hourlyDeficiency),
     regularHours,
     overtimeHours,
-    estimatedDeficiencyAmount: money(regularDeficiency + overtimeDeficiency),
-    compliant: hourlyDeficiency <= 0.0001 && overtimeDeficiency <= 0.0001,
+    doubletimeHours,
+    estimatedDeficiencyAmount: money(regularDeficiency + overtimeDeficiency + doubleDeficiency),
+    compliant: hourlyDeficiency <= 0.0001 && overtimeDeficiency <= 0.0001 && doubleDeficiency <= 0.0001,
   };
 }
 
@@ -232,7 +238,7 @@ export async function loadPrevailingWageProjectCompliance(params: {
 
   const { data: rowData, error: rowsError } = await db
     .from("prevailing_wage_time_entries")
-    .select("id, worker_assignment_id, regular_hours, overtime_hours, actual_base_rate, actual_cash_fringe, actual_bona_fide_fringe")
+    .select("id, worker_assignment_id, regular_hours, overtime_hours, doubletime_hours, actual_base_rate, actual_cash_fringe, actual_bona_fide_fringe")
     .eq("company_id", params.companyId)
     .eq("project_id", params.projectId);
 
@@ -247,6 +253,7 @@ export async function loadPrevailingWageProjectCompliance(params: {
       .from("prevailing_wage_worker_assignments")
       .select("id, classification_id")
       .eq("company_id", params.companyId)
+      .eq("project_id", params.projectId)
       .in("id", assignmentIds)
     : { data: [], error: null };
 
@@ -261,6 +268,7 @@ export async function loadPrevailingWageProjectCompliance(params: {
       .from("prevailing_wage_classifications")
       .select("id, classification_name, base_hourly_rate, fringe_hourly_rate, overtime_multiplier")
       .eq("company_id", params.companyId)
+      .eq("profile_id", profile.id)
       .in("id", classificationIds)
     : { data: [], error: null };
 
@@ -300,6 +308,7 @@ export async function loadPrevailingWageProjectCompliance(params: {
         actualBonaFideFringeHourly: safe(row.actual_bona_fide_fringe),
         regularHours: safe(row.regular_hours),
         overtimeHours: safe(row.overtime_hours),
+        doubletimeHours: safe(row.doubletime_hours),
       }),
     };
   });

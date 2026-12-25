@@ -20,9 +20,10 @@ async function main() {
             const tx: Record<string,unknown>={};
             tx.objectStore=()=> {
               const run=(operation:()=>unknown)=>{
-                const req: Record<string,unknown>={};
+                const req: Record<string,unknown>={addEventListener: (_:string, listener:()=>void)=>{req.listener=listener;}};
                 queueMicrotask(()=>{
                   req.result=operation();
+                  (req.listener as (()=>void)|undefined)?.();
                   (req.onsuccess as (()=>void)|undefined)?.();
                   (tx.oncomplete as (()=>void)|undefined)?.();
                 });
@@ -67,6 +68,9 @@ async function main() {
     scope={companyId:"company-a",userId:"user-a"};
     check((await offline.queue.list()).map(x=>x.id).join()===first.id,"original account's pending action is retained");
     check((await offline.sync.getStatus()).state==="pending","sync summary follows current scope");
+    await offline.queue.setStatus?.(first.id,"failed");
+    check((await offline.sync.getStatus()).state==="pending","failed actions must remain visible for retry");
+    await offline.queue.setStatus?.(first.id,"queued");
     const beforeConcurrent=calls;
     await Promise.all([offline.queue.list(),offline.sync.getStatus()]);
     check(calls===beforeConcurrent+1,"concurrent queue reads share verification without caching it for future operations");

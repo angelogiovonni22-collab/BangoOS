@@ -44,7 +44,7 @@ function firstRecordArray(payload: unknown): UnknownRecord[] {
   return [];
 }
 
-function quoteFromRecord(record: UnknownRecord, query: SupplierProductQuery): SupplierProductQuote | null {
+function quoteFromRecord(record: UnknownRecord): SupplierProductQuote | null {
   const supplierSku = asString(record.omniItemId) || asString(record.itemNumber) || asString(record.product_id) || asString(record.id);
   if (!supplierSku) return null;
   const price = asNumber(record.sellingPrice) ?? asNumber(record.selling_price) ?? asNumber(record.price);
@@ -59,9 +59,9 @@ function quoteFromRecord(record: UnknownRecord, query: SupplierProductQuery): Su
     stockQuantity: stock,
     availability: asString(record.availability) || (stock == null ? null : stock > 0 ? "in_stock" : "out_of_stock"),
     productUrl,
-    storeId: query.storeId ?? null,
+    storeId: asString(record.storeNumber) || asString(record.storeId),
     observedAt: new Date().toISOString(),
-    metadata: record,
+    metadata: {unitOfMeasure: record.unitOfMeasure ?? record.uom, currency: record.currency, priceUpdatedAt: record.priceUpdatedAt},
   };
 }
 
@@ -97,7 +97,7 @@ export function createLowesCommerceProvider(input: {
 
     if (query.supplierSkus?.length) {
       const response = await fetchImpl(`${baseUrl}/api/v1/items`, {
-        method: "POST",
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
         headers: headers(),
         cache: "no-store",
         body: JSON.stringify({
@@ -111,19 +111,19 @@ export function createLowesCommerceProvider(input: {
         }),
       });
       const payload = await parseProviderResponse(response);
-      return firstRecordArray(payload).map((record) => quoteFromRecord(record, query)).filter((value): value is SupplierProductQuote => Boolean(value));
+      return firstRecordArray(payload).map((record) => quoteFromRecord(record)).filter((value): value is SupplierProductQuote => Boolean(value));
     }
 
     const params = new URLSearchParams({ site: "LOWES", searchTerms: query.searchTerms!.trim(), maxResults: "24" });
     if (query.storeId) params.set("storeNumber", query.storeId);
     if (query.zipCode) params.set("zipCode", query.zipCode);
-    const response = await fetchImpl(`${baseUrl}/api/v1/search/items?${params.toString()}`, { method: "GET", headers: headers(), cache: "no-store" });
+    const response = await fetchImpl(`${baseUrl}/api/v1/search/items?${params.toString()}`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(10000), headers: headers(), cache: "no-store" });
     const payload = await parseProviderResponse(response);
-    return firstRecordArray(payload).map((record) => quoteFromRecord(record, query)).filter((value): value is SupplierProductQuote => Boolean(value));
+    return firstRecordArray(payload).map((record) => quoteFromRecord(record)).filter((value): value is SupplierProductQuote => Boolean(value));
   }
 
   return {
-    capability: lowesSupplierCapability(input.adapterConfig),
+    capability: { ...lowesSupplierCapability(input.adapterConfig), supportsOrderSubmission: false },
     searchProducts,
     async submitOrder() {
       throw new SupplierCommerceError("UNSUPPORTED", "Lowe's order submission is intentionally disabled until the partner account exposes the approved Cart/Checkout/Order Management contract and credentials.");

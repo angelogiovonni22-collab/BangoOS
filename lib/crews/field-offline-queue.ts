@@ -74,6 +74,21 @@ export function createBrowserFieldOfflineProviders(resolveScope: (previousScope?
       scopeRequest = null;
     }
   };
+  // Read and mutate in one transaction. A delayed acknowledgement must
+  // never recreate an action removed in another tab.
+  async function mutate(id:string, status?:OfflineQueueItem["status"]) {
+    const scopeKey = await getScopeKey();
+    await runTransaction("readwrite", store => {
+      const request = store.get(id);
+      request.addEventListener("success", () => {
+        const existing = request.result as StoredOfflineQueueItem | undefined;
+        if (existing?.scopeKey !== scopeKey) return;
+        if (status === undefined) store.delete(id);
+        else store.put({ ...existing, status });
+      });
+      return request;
+    });
+  }
   const queue: OfflineQueueProvider = {
     async enqueue(input) {
       const item: StoredOfflineQueueItem = {
@@ -91,16 +106,8 @@ export function createBrowserFieldOfflineProviders(resolveScope: (previousScope?
       const items = await runTransaction("readonly", (store) => store.getAll()) as StoredOfflineQueueItem[];
       return items.filter((item) => item.scopeKey === scopeKey).sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     },
-    async setStatus(id, status) {
-      const scopeKey = await getScopeKey();
-      const existing = await runTransaction("readonly", (store) => store.get(id)) as StoredOfflineQueueItem | undefined;
-      if (existing?.scopeKey === scopeKey) await runTransaction("readwrite", (store) => store.put({ ...existing, status }));
-    },
-    async remove(id) {
-      const scopeKey = await getScopeKey();
-      const existing = await runTransaction("readonly", (store) => store.get(id)) as StoredOfflineQueueItem | undefined;
-      if (existing?.scopeKey === scopeKey) await runTransaction("readwrite", (store) => store.delete(id));
-    },
+    setStatus: (id, status) => mutate(id, status),
+    remove: id => mutate(id),
   };
 
   return {
@@ -108,7 +115,7 @@ export function createBrowserFieldOfflineProviders(resolveScope: (previousScope?
     sync: {
       async getStatus() {
         const items = await queue.list();
-        const pending = items.some((item) => item.status === "queued");
+        const pending = items.some((item) => item.status !== "synced");
         const latestSynced = items.find((item) => item.status === "synced")?.createdAt ?? null;
         return { state: pending ? "pending" : "idle", lastSyncedAt: latestSynced };
       },

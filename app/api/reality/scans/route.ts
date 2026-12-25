@@ -77,7 +77,7 @@ export async function POST(req:NextRequest) {
     app_build:input.appBuild ?? null,
     roomplan_payload:roomPlanPayload,
     spatial_summary:spatialSummary,
-    captured_at:input.capturedAt ?? new Date().toISOString(),
+    captured_at:input.roomPlan?.capturedAt ?? input.capturedAt ?? new Date().toISOString(),
     created_by:user.id,
   }).select("id,status,captured_at").single();
   if (error) return NextResponse.json({ ok:false, error:error.message }, { status:500 });
